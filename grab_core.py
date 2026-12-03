@@ -197,14 +197,55 @@ class GrabCore:
         courses = self.find_all_courses(keyword)
         return courses[0] if courses else None
 
-    def find_all_courses(self, keyword='', class_name=''):
-        if not self.page_html:
+    def find_all_courses(self, keyword='', class_name='', refresh=False):
+        if refresh:
+            self._refresh_page_html()
+        elif not self.page_html:
             if not self.lubn:
                 return []
             self._extract_apis_from_page(self.lubn, self.select_type or '4')
         if not self.page_html:
             return []
         return self._parse_courses_from_html(self.page_html, keyword, class_name)
+
+    def _refresh_page_html(self):
+        if not self.lubn:
+            return False
+        page_path = self.select_page_path
+        if not page_path:
+            if self.select_type == '1':
+                page_path = f'/CourseSelectHtml/{self.lubn}/all.html'
+            else:
+                page_path = f'/CourseSelectHtml/{self.lubn}/all_FormalSelecting.html'
+        try:
+            resp = self.session.get(self.base_url + page_path, timeout=5)
+            if resp.status_code != 200 or 'Login.aspx' in resp.url:
+                return False
+            resp.encoding = 'utf-8'
+            self.page_html = resp.text
+            return True
+        except Exception:
+            return False
+
+    def _refresh_course_data(self, courses):
+        if not self._refresh_page_html():
+            return False
+        fresh = self._parse_courses_from_html(self.page_html)
+        if not fresh:
+            return False
+        fresh_map = {(c['name'], c['sn']): c for c in fresh}
+        updated = 0
+        for c in courses:
+            key = (c['name'], c['sn'])
+            if key in fresh_map:
+                f = fresh_map[key]
+                c['dcid'] = f['dcid']
+                c['course_id'] = f['course_id']
+                c['remaining'] = f['remaining']
+                c['capacity'] = f['capacity']
+                updated += 1
+        self.log(f'  课程数据刷新: {updated}/{len(courses)} 个匹配成功')
+        return updated > 0
 
     def find_courses_for_class(self, class_name):
         return self.find_all_courses(keyword='', class_name=class_name)
@@ -240,9 +281,9 @@ class GrabCore:
             capacity = re.sub(r'<[^>]+>', '', tds[5]).strip()
             selected = re.sub(r'<[^>]+>', '', tds[6]).strip()
             cap = int(capacity) if capacity.isdigit() else 0
-            rem = int(selected) if selected.isdigit() else 0
+            sel = int(selected) if selected.isdigit() else 0
             dcid_m = re.search(r'Selecting\(this,"(\d+)"', tr)
-            luid_m = re.search(r"luid='(\d+)'", tr)
+            luid_m = re.search(r'luid=["\'](\d+)["\']', tr)
             dcid = dcid_m.group(1) if dcid_m else ''
             luid = luid_m.group(1) if luid_m else ''
             classes = []
@@ -253,7 +294,7 @@ class GrabCore:
                 continue
             courses.append({
                 'name': name, 'sn': sn, 'assign': assign,
-                'credit': credit, 'capacity': cap, 'remaining': rem, 'selected': cap - rem,
+                'credit': credit, 'capacity': cap, 'remaining': max(cap - sel, 0), 'selected': sel,
                 'dcid': dcid, 'course_id': luid, 'classes': classes, 'raw': {}
             })
         return courses
@@ -285,7 +326,7 @@ class GrabCore:
             return False, str(e)
 
     def _check_result(self, resp):
-        text = resp.text.strip()
+        text = resp.text.strip().lstrip('\ufeff')
         self.log(f'  服务器返回: {text[:200]}')
         if text == 'logintimeout':
             return False, 'Cookie过期'
@@ -293,38 +334,68 @@ class GrabCore:
             return False, '无选课权限'
         if text == '-555':
             return False, '操作过快(-555)'
+        if text == '-9':
+            return False, '上次请求未完成(-9)'
+        if text == '-204':
+            return False, '当前阶段不允许选课(-204)'
+        if text == '-203':
+            return False, '选课已结束(-203)'
+        if text == '-202':
+            return False, '尚未开始(-202)'
+        if text == '-201':
+            return False, '不允许选择方案外课程(-201)'
         if text == '-200':
             return False, '选课已暂停(-200)'
-        if text == '-202':
-            return False, '选课未到时间(-202)'
+        if text == '-199':
+            return False, '需重新进入选课页面(-199)'
+        if text == '-198':
+            return False, '需进入抽签页面(-198)'
+        if text == '-197':
+            return False, '选课已结束(-197)'
+        if text == '-196':
+            return False, '教学班不在此次任务中(-196)'
+        if text == '-100':
+            return False, '未找到选课任务(-100)'
+        if text == '-7':
+            return False, '超过学分上限(-7)'
+        if text == '-6':
+            return False, '无权选择此教学班(-6)'
+        if text == '-51':
+            return True, '已选此教学班(-51)'
         if text == '-5':
             return False, '已选其他班(-5)'
+        if text == '-4':
+            return False, '不允许重修(-4)'
         if text == '-3':
             return False, '时间冲突(-3)'
         if text == '-8':
             return False, '没有名额了'
-        if text in ('1', '9', '0', 'true', 'True', 'ok', 'success'):
+        if text == '0':
+            return False, '选课异常(0)'
+        if text in ('1', '9', 'true', 'True', 'ok', 'success'):
             return True, f'选课成功(返回{text})'
         if not text or text.lstrip('-').isdigit():
             return False, f'选课失败: {text}'
         try:
             data = json.loads(text)
-            state = str(data.get('state', ''))
-            if state in ('9', '1', '0', 'true', 'success'):
-                return True, f'选课成功(state={state})'
-            if state == '-8':
-                return False, '没有名额了'
-            if state == '-999':
-                return False, f'条件限制: {data.get("Name", "")}'
-            if data.get('success') is True or data.get('result') in (1, '1', '0', True, 'success', 'true'):
-                return True, '选课成功'
-            if data.get('code') in (1, '1', '0', 'success', 'true', 200, '200'):
-                return True, '选课成功'
-            return False, f'选课失败: state={state}'
+            if isinstance(data, dict):
+                state = str(data.get('state', ''))
+                if state == '9':
+                    return True, '选课成功'
+                if state == '-8':
+                    return False, '没有名额了'
+                if state == '-999':
+                    return False, f'条件限制: {data.get("Name", "")}'
+                if data.get('success') is True or data.get('result') in (1, '1', True):
+                    return True, '选课成功'
+                return False, f'选课失败: state={state}'
+            if isinstance(data, list):
+                for item in data:
+                    if isinstance(item, dict) and str(item.get('state', '')) == '12':
+                        return False, f'时间冲突: {item.get("courseName", "")}'
+                return False, '选课失败(返回数组)'
         except Exception:
             pass
-        if 'success' in text.lower() or 'true' in text.lower():
-            return True, f'选课成功(文本包含success/true)'
         return False, text[:100]
 
     def run(self, open_time, advance_seconds, class_name, primary_courses, backup_courses, stop_check):
@@ -402,6 +473,14 @@ class GrabCore:
             for c in backup_courses:
                 self.log(f'  [备] {c["name"]} 班号{c["sn"]} dcid={c["dcid"]}')
 
+        self.log('正在从选课页面刷新课程数据（对齐最新dcid/余量）...')
+        all_selected = self.primary_courses + self.backup_courses
+        if self._refresh_course_data(all_selected):
+            self.log('✓ 课程数据已对齐最新选课任务')
+            for c in all_selected:
+                self.log(f'  {c["name"]} 班号{c["sn"]} dcid={c["dcid"]} 余量{c["remaining"]}/{c["capacity"]}')
+        else:
+            self.log('⚠ 课程数据刷新失败，使用内置数据继续')
 
         self.log('>>> 开始秒抢！')
         success = self._rush(stop_check)
@@ -466,9 +545,9 @@ class GrabCore:
                     return True
                 else:
                     self.log(f'  ✗ {c["name"]} 班号{c["sn"]} → {msg}')
-                if '-555' in msg:
+                if '-555' in msg or '-9' in msg:
                     got_555 = True
-                if '没有名额' in msg or '-8' in msg or '已选其他班' in msg or '-5' in msg or '时间冲突' in msg or '-3' in msg:
+                if '没有名额' in msg or '已选其他班' in msg or '时间冲突' in msg:
                     exhausted.add(c['dcid'])
 
             if not primary and backup and not switched_to_backup:
@@ -487,24 +566,26 @@ class GrabCore:
                 delay = max(delay * 0.8, 0.1)
 
             if round_count % 5 == 0 and self.lubn:
-                fresh = self.find_all_courses()
+                fresh = self.find_all_courses(refresh=True)
                 if not fresh:
                     self.log('⚠ 刷新余量失败：未能获取课程列表(page_html可能为空)')
                 else:
-                    fresh_map = {c['dcid']: c for c in fresh}
+                    fresh_map = {(c['name'], c['sn']): c for c in fresh}
                     matched = 0
                     for c in self.primary_courses + self.backup_courses:
-                        if c['dcid'] in fresh_map:
-                            c['remaining'] = fresh_map[c['dcid']]['remaining']
-                            c['capacity'] = fresh_map[c['dcid']]['capacity']
+                        key = (c['name'], c['sn'])
+                        if key in fresh_map:
+                            c['dcid'] = fresh_map[key]['dcid']
+                            c['remaining'] = fresh_map[key]['remaining']
+                            c['capacity'] = fresh_map[key]['capacity']
                             matched += 1
                     self._update(self.primary_courses + self.backup_courses)
                     if matched == 0:
-                        self.log(f'⚠ 余量刷新：获取到{len(fresh)}条课程但dcid均不匹配')
+                        self.log(f'⚠ 余量刷新：获取到{len(fresh)}条课程但均不匹配')
                     else:
-                        remain_info = [f'{c["name"]}班{c["sn"]}:{c["remaining"]}/{c["capacity"]}' for c in courses if c['dcid'] in fresh_map]
+                        remain_info = [f'{c["name"]}班{c["sn"]}:{c["remaining"]}/{c["capacity"]}' for c in courses if (c['name'], c['sn']) in fresh_map]
                         if remain_info:
-                            self.log(f'📊 余量/容量: {", ".join(remain_info)}')
+                            self.log(f'📊 余量/容量(剩余/总容量): {", ".join(remain_info)}')
 
             self.log(f'第{round_count}轮 已提交{fail_count}次 间隔{delay:.2f}秒')
 
@@ -521,13 +602,15 @@ class GrabCore:
             got_555 = False
 
             if self.lubn:
-                fresh = self.find_all_courses()
+                fresh = self.find_all_courses(refresh=True)
                 if fresh:
-                    fresh_map = {c['dcid']: c for c in fresh}
+                    fresh_map = {(c['name'], c['sn']): c for c in fresh}
                     for c in all_courses:
-                        if c['dcid'] in fresh_map:
-                            c['remaining'] = fresh_map[c['dcid']]['remaining']
-                            c['capacity'] = fresh_map[c['dcid']]['capacity']
+                        key = (c['name'], c['sn'])
+                        if key in fresh_map:
+                            c['dcid'] = fresh_map[key]['dcid']
+                            c['remaining'] = fresh_map[key]['remaining']
+                            c['capacity'] = fresh_map[key]['capacity']
                     self._update(all_courses)
                 else:
                     self.log(f'[捡漏 #{attempt}] ⚠ 刷新余量失败')
@@ -548,9 +631,9 @@ class GrabCore:
                         self.log(f'提交失败: {msg}')
                         if 'Cookie过期' in msg:
                             return False
-                        if '-555' in msg:
+                        if '-555' in msg or '-9' in msg:
                             got_555 = True
-                        if '没有名额' in msg or '-8' in msg:
+                        if '没有名额' in msg:
                             c['remaining'] = 0
 
             for c in self.backup_courses:
@@ -566,9 +649,9 @@ class GrabCore:
                         self.log(f'提交失败: {msg}')
                         if 'Cookie过期' in msg:
                             return False
-                        if '-555' in msg:
+                        if '-555' in msg or '-9' in msg:
                             got_555 = True
-                        if '没有名额' in msg or '-8' in msg:
+                        if '没有名额' in msg:
                             c['remaining'] = 0
 
             if got_555:

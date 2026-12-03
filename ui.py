@@ -424,11 +424,12 @@ class GrabUI:
 
     def _update_courses(self, courses):
         def do_update():
-            dcid_map = {c['dcid']: c for c in courses}
+            key_map = {(c['name'], c['sn']): c for c in courses}
             items = self.course_tree.get_children()
             for i, cd in enumerate(self.course_data):
-                if cd['dcid'] in dcid_map and i < len(items):
-                    fresh = dcid_map[cd['dcid']]
+                key = (cd['name'], cd['sn'])
+                if key in key_map and i < len(items):
+                    fresh = key_map[key]
                     cd['remaining'] = fresh['remaining']
                     cd['capacity'] = fresh['capacity']
                     vals = list(self.course_tree.item(items[i], 'values'))
