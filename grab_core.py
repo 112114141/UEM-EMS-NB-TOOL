@@ -93,7 +93,7 @@ class GrabCore:
         try:
             resp = self.session.post(url, timeout=5, headers={
                 'X-Requested-With': 'XMLHttpRequest',
-                'Referer': self.base_url + '/Student/CourseSelection/FormalCourseSelect.aspx'
+                'Referer': self.base_url + '/Student/CourseSelection/CourseSelectionRedirectPage.aspx'
             })
         except Exception:
             return {'status': 'error', 'message': '请求失败'}
@@ -120,6 +120,12 @@ class GrabCore:
         elif data == '-9':
             result['status'] = 'no_need'
             result['message'] = '无需选课'
+        elif data == '-99':
+            result['status'] = 'not_registered'
+            result['message'] = '请先注册再选课'
+        elif data == '-3':
+            result['status'] = 'page_not_found'
+            result['message'] = '未找到选课页面'
         elif '@' in data:
             parts = data.split('@')
             result['status'] = 'success'
@@ -162,7 +168,7 @@ class GrabCore:
                 return False
             resp.encoding = 'utf-8'
             self.page_html = resp.text
-            m = re.search(r'id="cstaskId"\s+value="(\d+)"', resp.text)
+            m = re.search(r'id="cstaskId"[^>]*value="(\d+)"', resp.text)
             if m:
                 self.cstask_id = m.group(1)
             js_url = self.base_url + '/Student/CourseSelection/FormalCourseSelect.js'
