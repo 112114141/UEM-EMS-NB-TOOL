@@ -49,7 +49,7 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 | 平台 / Platform | 文件 / File | 说明 / Note |
 |---|---|---|
 | Windows | `NB-TOOL.exe` | 双击运行 / Double-click to run |
-| macOS | `NB-TOOL-mac.zip` | 解压后右键 .app → 打开 / Unzip, right-click .app → Open |
+
 
 ## ⚙️ 抢课策略 | Strategy
 
@@ -108,9 +108,9 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 🔧 从源码运行 | Run from source
 
-不想下载打包版？可以直接跑源码（适合 Mac 用户或想改代码的同学）：
+不想下载打包版？可以直接跑源码（适合想改代码的同学）：
 
-Don't want the packaged version? Run directly from source (suitable for Mac users or those who want to tweak the code):
+Don't want the packaged version? Run directly from source (suitable for those who want to tweak the code):
 
 ```bash
 # 1. 装 Python 3.10+ / Install Python 3.10+

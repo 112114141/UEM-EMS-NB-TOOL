@@ -11,15 +11,7 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      matrix:
-        include:
-          - os: windows-latest
-            artifact: NB-TOOL.exe
-          - os: macos-latest
-            artifact: NB-TOOL-mac.zip
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,17 +19,11 @@ jobs:
           python-version: '3.12'
       - run: pip install requests pyinstaller
       - name: Build (Windows)
-        if: runner.os == 'Windows'
         run: pyinstaller --onefile --windowed --name "NB-TOOL" main.py
-      - name: Build (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          pyinstaller --windowed --name "NB-TOOL-mac" main.py
-          cd dist && zip -r NB-TOOL-mac.zip NB-TOOL-mac.app
       - name: Upload to Release
         uses: svenstaro/upload-release-action@v2
         with:
-          file: dist/${{ matrix.artifact }}
+          file: dist/NB-TOOL.exe
           tag: ${{ github.ref_name }}
           overwrite: true
           release_name: "NB-TOOL ${{ github.ref_name }}"
@@ -55,8 +41,10 @@ jobs:
             - Cookie 验证，过期弹窗提醒
             - 时间校准
             - 日志颜色区分
+            - 窗口自适应
+            - 快捷时间设置
 
             ### 下载
-            请下载对应平台版本：Windows 使用 NB-TOOL.exe，macOS 使用 NB-TOOL-mac.zip。
+            下载 NB-TOOL.exe 双击运行即可，无需安装 Python 或任何依赖。
 
             详细更新记录见 README 或联系作者：18845329616
