@@ -1,19 +1,19 @@
 @echo off
 chcp 65001 >nul
 echo ========================================
-echo   教务抢课工具 - 打包脚本
+echo   NB-TOOL - 打包脚本
 echo ========================================
 echo.
-echo 正在安装 PyInstaller...
-pip install pyinstaller -q
+echo 正在安装依赖...
+pip install requests pyinstaller -q
 echo.
 echo 正在打包...
-pyinstaller --onefile --windowed --name 教务抢课 main.py
+pyinstaller --onefile --windowed --name "NB-TOOL" main.py
 echo.
-if exist "dist\教务抢课.exe" (
+if exist "dist\NB-TOOL.exe" (
     echo ========================================
     echo   打包成功！
-    echo   exe 文件位于: dist\教务抢课.exe
+    echo   exe 文件位于: dist\NB-TOOL.exe
     echo ========================================
 ) else (
     echo 打包失败，请检查错误信息

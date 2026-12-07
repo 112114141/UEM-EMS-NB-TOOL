@@ -12,19 +12,18 @@
 
 A small tool to help you grab courses. At the moment registration opens, it fires 100× faster than your fingers — hence the name: NB TOOL.
 
-**原理很简单**：填个 Cookie，点一下「拉取课程」，勾选想抢的课，设好开放时间，它就会在开放前开始疯狂提交选课请求，抢到为止。抢不到？没关系，它还会帮你蹲守，等别人退课了立刻补上。
+**原理很简单**：填个 Cookie，点一下「拉取课程」，勾选想抢的课，设好开放时间，它就会在开放前开始疯狂提交选课请求，抢到为止。只管抢，不蹲守，干净利落。
 
-**How it works**: Enter your Cookie, click "Fetch Courses", tick the courses you want, set the open time, and it starts blasting registration requests before the open time and doesn't stop until you get the course. Didn't get it? No worries — it switches to sentry mode and grabs it the instant someone drops it.
+**How it works**: Enter your Cookie, click "Fetch Courses", tick the courses you want, set the open time, and it starts blasting registration requests before the open time and doesn't stop until you get the course. Rush only, no sentry mode — clean and simple.
 
 ## ✨ 功能 | Features
 
 - 📋 **主选/备选勾选 / Primary & backup selection**: 课程列表分「主」「备」两列独立勾选，可任意勾选多个课程，同一行互斥；主选行标绿色、备选行标黄色 / Two-column selection: primary + backup, tick as many courses as you want, mutually exclusive per row; primary rows highlighted green, backup rows yellow
 - 📦 **自动拉取课程 / Auto-fetch courses**: 一键从教务系统实时拉取当前选课任务的全部课程，不用手动填班级，不依赖内置数据 / One-click fetch of all courses for the current selection task from the academic system — no class name, no built-in data
 - 🔍 **课程搜索 / Course search**: 课程太多？输入关键词快速过滤 / Too many courses? Filter quickly by keyword
-- ⚡ **秒抢 / Rush grab**: 串行提交，主选轮询→主选全没名额自动切换备选 / Serial submission, primary rotation → auto-switch to backup when primary exhausted
-- 🎣 **捡漏 / Scavenge**: 秒抢没中？自动转入蹲守模式，每轮刷新余量，有人退课秒补位 / Missed the rush? Auto-switches to sentry mode, refreshes capacity every round, instantly fills vacated spots
+- ⚡ **秒抢 / Rush grab**: 串行提交，主选轮询→主选全没名额自动切换备选，30秒未中自动结束 / Serial submission, primary rotation → auto-switch to backup when primary exhausted; ends after 30s if unsuccessful
 - 🔧 **-555自动减速 / -555 auto-throttle**: 触发操作过快时延迟自动翻倍，连续10轮无-555自动恢复 / Auto-doubles delay on rate limit, recovers after 10 clean rounds
-- 🔑 **Cookie验证 / Cookie validation**: 一键验证Cookie是否有效 / One-click Cookie validity check
+- 🔑 **Cookie验证 / Cookie validation**: 一键验证Cookie是否有效，抢课中途过期弹窗提醒 / One-click Cookie validity check, popup alert if it expires mid-rush
 - 🕐 **时间校准 / Time calibration**: 自动从服务器校准时间，电脑时间不准也不怕 / Auto-calibrates from server time, no worries if your clock is off
 - 📝 **日志颜色区分 / Color-coded logs**: 成功绿色、失败红色、警告橙色、信息蓝色 / Green=success, red=failure, orange=warning, blue=info
 - 🖱️ **傻瓜式 UI / Idiot-proof UI**: 双击 exe 就能用，不装 Python，不装任何依赖 / Double-click the exe, no Python or dependencies needed
@@ -53,17 +52,12 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 ## ⚙️ 抢课策略 | Strategy
 
 ```
-开放时间前 10 秒 / 10s before open time
+开放时间前 N 秒 / N seconds before open time
     ↓
 秒抢模式（串行提交）/ Rush mode (serial submission)
     ├─ 抢到 → ✅ 结束 / Got it → ✅ Done
-    └─ 主选全没名额 → 自动切换备选 / Primary exhausted → auto-switch to backup
-         ├─ 备选抢到 → ✅ 结束 / Backup got it → ✅ Done
-         └─ 全没名额 → 转入捡漏 / All exhausted → switch to scavenge
-               ↓
-       捡漏模式（1.5秒/次查余量）/ Scavenge mode (check every 1.5s)
-               ├─ 有人退课 → 立即提交 → ✅ / Someone drops → instant submit → ✅
-               └─ 一直等... / Keep waiting...
+    ├─ 主选全没名额 → 自动切换备选 / Primary exhausted → auto-switch to backup
+    └─ 持续 30 秒未抢到 → 结束 / Still unsuccessful after 30s → Done
 ```
 
 ## ⚠️ 注意事项 | Caveats
@@ -87,7 +81,7 @@ Don't want the packaged version? Run directly from source (suitable for Mac user
 ```bash
 # 1. 装 Python 3.10+ / Install Python 3.10+
 # 2. 装依赖 / Install dependencies
-pip install requests PyYAML
+pip install requests
 # 3. 运行 / Run
 python main.py
 ```

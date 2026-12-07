@@ -343,9 +343,7 @@ class GrabUI:
             self.status_var.set('倒计时中')
         elif '开始秒抢' in msg:
             self.status_var.set('秒抢中')
-        elif '转入捡漏' in msg:
-            self.status_var.set('捡漏中')
-        elif '抢课成功' in msg or '捡漏成功' in msg:
+        elif '抢课成功' in msg:
             self.status_var.set('已完成 ✅')
         elif '已停止' in msg:
             self.status_var.set('已停止')
@@ -417,7 +415,7 @@ class GrabUI:
 
     def _run_fetch(self, cookie):
         try:
-            core = GrabCore(cookie)
+            core = GrabCore(cookie, log_func=self.log)
             ok, result = core.load_all_courses()
             if ok:
                 self.root.after(0, lambda: self._on_fetch_done(True, result, ''))
@@ -466,6 +464,7 @@ class GrabUI:
             advance = float(self.advance_entry.get().strip())
         except ValueError:
             advance = 10.0
+        advance = max(0.0, min(advance, 120.0))
 
         primary = [c for c in self.all_courses if self._key(c) in self.main_sel]
         backup = [c for c in self.all_courses if self._key(c) in self.backup_sel]
@@ -483,7 +482,10 @@ class GrabUI:
         self.status_var.set('初始化中...')
         self.clear_log()
 
-        self.core = GrabCore(cookie, log_func=self.log, update_func=self._update_courses)
+        self.core = GrabCore(
+            cookie, log_func=self.log, update_func=self._update_courses,
+            alert_func=self._alert_cookie_expired
+        )
         self.grab_thread = threading.Thread(
             target=self._run_grab,
             args=(open_time, advance, primary, backup),
@@ -507,6 +509,11 @@ class GrabUI:
                     vals[5] = cd['capacity']
                     self.course_tree.item(items[i], values=vals)
         self.root.after(0, do_update)
+
+    def _alert_cookie_expired(self, msg):
+        def do_alert():
+            messagebox.showerror('Cookie 过期', msg)
+        self.root.after(0, do_alert)
 
     def _run_grab(self, open_time, advance, primary, backup):
         try:

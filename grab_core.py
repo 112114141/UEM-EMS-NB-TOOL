@@ -9,7 +9,7 @@ from email.utils import parsedate_to_datetime
 
 
 class GrabCore:
-    def __init__(self, cookie, base_url='https://jw.cidp.edu.cn', log_func=None, update_func=None):
+    def __init__(self, cookie, base_url='https://jw.cidp.edu.cn', log_func=None, update_func=None, alert_func=None):
         self.base_url = base_url
         self.session = requests.Session()
         self.session.headers['Cookie'] = cookie.strip().replace('\n', '').replace('\r', '').replace('\t', '')
@@ -29,6 +29,8 @@ class GrabCore:
         self.select_page_path = None
         self._log = log_func or print
         self._update = update_func or (lambda courses: None)
+        self._alert = alert_func or (lambda msg: None)
+        self._cookie_alerted = False
 
     def log(self, msg):
         ts = datetime.now().strftime('%H:%M:%S.%f')[:-3]
@@ -54,35 +56,8 @@ class GrabCore:
         try:
             r = self._start_select()
             if r['status'] == 'auth_error':
-                url = self.base_url + '/Student/CourseSelection/CourseSelectionHandler.ashx?action=startSelect'
-                resp2 = self.session.post(url, timeout=5, headers={
-                    'X-Requested-With': 'XMLHttpRequest'
-                })
-                data2 = resp2.text.strip()
-                if data2 == 'logintimeout':
-                    return False
-                resp = self.session.get(
-                    self.base_url + '/Student/CourseSelection/CourseSelectionRedirectPage.aspx',
-                    timeout=5, allow_redirects=True
-                )
-                if 'Login' in resp.url or 'login' in resp.url:
-                    return False
-                text = resp.text[:5000]
-                if '登录' in text and ('用户名' in text or '密码' in text):
-                    return False
-                if len(resp.text) < 200:
-                    return False
-                return True
-            resp = self.session.get(
-                self.base_url + '/Navigation/Default.htm?v=5',
-                timeout=5, allow_redirects=True
-            )
-            if 'Login' in resp.url or 'login' in resp.url:
                 return False
-            text = resp.text[:5000]
-            if '登录' in text and ('用户名' in text or '密码' in text):
-                return False
-            if len(resp.text) < 200:
+            if r['status'] == 'error':
                 return False
             return True
         except Exception:
@@ -97,7 +72,7 @@ class GrabCore:
             })
         except Exception:
             return {'status': 'error', 'message': '请求失败'}
-        data = resp.text.strip()
+        data = resp.text.strip().lstrip('\ufeff')
         result = {'status': 'unknown', 'message': data, 'lubn': None, 'type': None}
         if data == 'logintimeout':
             result['status'] = 'auth_error'
@@ -110,7 +85,11 @@ class GrabCore:
             result['message'] = '选课已暂停'
         elif data == '-1' or data.startswith('-1,'):
             result['status'] = 'not_started'
-            result['message'] = '选课尚未开始'
+            if ',' in data:
+                secs = data.split(',', 1)[1].strip()
+                result['message'] = f'选课尚未开始（{secs} 秒后开放）'
+            else:
+                result['message'] = '选课尚未开始'
         elif data == '-2':
             result['status'] = 'ended'
             result['message'] = '选课已结束'
@@ -229,6 +208,9 @@ class GrabCore:
                 return False
             resp.encoding = 'utf-8'
             self.page_html = resp.text
+            m = re.search(r'id="cstaskId"[^>]*value="(\d+)"', resp.text)
+            if m:
+                self.cstask_id = m.group(1)
             return True
         except Exception:
             return False
@@ -262,8 +244,11 @@ class GrabCore:
             return False, f'无法拉取课程：{r["message"]}'
         self.lubn = r['lubn']
         self.select_type = r['type']
-        if not self._extract_apis_from_page(self.lubn, self.select_type):
+        self._extract_apis_from_page(self.lubn, self.select_type)
+        if not self.page_html:
             return False, '选课页面加载失败，请稍后重试'
+        if not self.select_url:
+            self._set_default_apis()
         courses = self._parse_courses_from_html(self.page_html)
         if not courses:
             return False, '选课页面中没有课程数据'
@@ -286,7 +271,7 @@ class GrabCore:
             selected = re.sub(r'<[^>]+>', '', tds[6]).strip()
             cap = int(capacity) if capacity.isdigit() else 0
             sel = int(selected) if selected.isdigit() else 0
-            dcid_m = re.search(r'Selecting\(this,"(\d+)"', tr)
+            dcid_m = re.search(r'Selecting\(this,["\'](\d+)["\']', tr)
             luid_m = re.search(r'luid=["\'](\d+)["\']', tr)
             dcid = dcid_m.group(1) if dcid_m else ''
             luid = luid_m.group(1) if luid_m else ''
@@ -331,8 +316,10 @@ class GrabCore:
 
     def _check_result(self, resp):
         text = resp.text.strip().lstrip('\ufeff')
-        self.log(f'  服务器返回: {text[:200]}')
         if text == 'logintimeout':
+            if not self._cookie_alerted:
+                self._cookie_alerted = True
+                self._alert('Cookie 已过期，请重新登录教务系统获取新 Cookie')
             return False, 'Cookie过期'
         if text == 'nopermission':
             return False, '无选课权限'
@@ -392,6 +379,7 @@ class GrabCore:
                     return False, f'条件限制: {data.get("Name", "")}'
                 if data.get('success') is True or data.get('result') in (1, '1', True):
                     return True, '选课成功'
+                self.log(f'  ⚠ 未知返回: {text[:200]}')
                 return False, f'选课失败: state={state}'
             if isinstance(data, list):
                 for item in data:
@@ -400,6 +388,7 @@ class GrabCore:
                 return False, '选课失败(返回数组)'
         except Exception:
             pass
+        self.log(f'  ⚠ 未知返回: {text[:200]}')
         return False, text[:100]
 
     def run(self, open_time, advance_seconds, primary_courses, backup_courses, stop_check):
@@ -471,24 +460,36 @@ class GrabCore:
             for c in backup_courses:
                 self.log(f'  [备] {c["name"]} 班号{c["sn"]} dcid={c["dcid"]}')
 
+        just_loaded = False
         if not self.primary_courses and not self.backup_courses:
             self.log('>>> 正在从教务系统拉取全部课程...')
-            ok, result = self.load_all_courses()
-            if not ok:
-                self.log(f'✗ 拉取课程失败: {result}')
-                return False
+            result = []
+            if self.page_html:
+                result = self._parse_courses_from_html(self.page_html)
+                if result:
+                    self.log(f'✓ 直接使用已加载的选课页面（{len(result)} 个教学班）')
+            if not result:
+                ok, loaded = self.load_all_courses()
+                if not ok:
+                    self.log(f'✗ 拉取课程失败: {loaded}')
+                    return False
+                result = loaded
             self.primary_courses = result
             self.log(f'✓ 已拉取 {len(result)} 个教学班，全部作为主选')
             self._update(result)
+            just_loaded = True
 
-        self.log('正在从选课页面刷新课程数据（对齐最新dcid/余量）...')
-        all_selected = self.primary_courses + self.backup_courses
-        if self._refresh_course_data(all_selected):
-            self.log('✓ 课程数据已对齐最新选课任务')
-            for c in all_selected:
-                self.log(f'  {c["name"]} 班号{c["sn"]} dcid={c["dcid"]} 余量{c["remaining"]}/{c["capacity"]}')
+        if just_loaded:
+            self.log('✓ 课程数据已是最新，跳过重复刷新')
         else:
-            self.log('⚠ 课程数据刷新失败，使用已拉取数据继续')
+            self.log('正在从选课页面刷新课程数据（对齐最新dcid/余量）...')
+            all_selected = self.primary_courses + self.backup_courses
+            if self._refresh_course_data(all_selected):
+                self.log('✓ 课程数据已对齐最新选课任务')
+                for c in all_selected:
+                    self.log(f'  {c["name"]} 班号{c["sn"]} dcid={c["dcid"]} 余量{c["remaining"]}/{c["capacity"]}')
+            else:
+                self.log('⚠ 课程数据刷新失败，使用已拉取数据继续')
 
         self.log('>>> 开始秒抢！')
         success = self._rush(stop_check)
@@ -501,14 +502,7 @@ class GrabCore:
             self.log('已停止')
             return False
 
-        self.log('>>> 转入捡漏模式...')
-        success = self._scavenge(stop_check)
-
-        if success:
-            self.log('✅✅✅ 捡漏成功！')
-            return True
-
-        self.log('已停止')
+        self.log('秒抢结束，未抢到课程')
         return False
 
     def _rush(self, stop_check):
@@ -521,19 +515,19 @@ class GrabCore:
 
         while not stop_check():
             if time.time() - rush_start > 30:
-                self.log('⚠ 秒抢超过30秒未成功，转入捡漏模式')
+                self.log('⚠ 秒抢已持续30秒，结束')
                 return False
 
-            primary = [c for c in self.primary_courses if c['dcid'] not in exhausted]
-            backup = [c for c in self.backup_courses if c['dcid'] not in exhausted]
+            primary = [c for c in self.primary_courses if (c['name'], c['sn']) not in exhausted]
+            backup = [c for c in self.backup_courses if (c['name'], c['sn']) not in exhausted]
             if primary:
                 courses = primary
             elif backup:
                 courses = backup
             else:
                 all_courses = self.primary_courses + self.backup_courses
-                if all_courses and all(c['dcid'] in exhausted for c in all_courses):
-                    self.log('⚠ 所有课程都没名额，转入捡漏模式')
+                if all_courses and all((c['name'], c['sn']) in exhausted for c in all_courses):
+                    self.log('⚠ 所有课程都没名额，结束')
                     return False
                 courses = self.backup_courses or self.primary_courses
 
@@ -556,7 +550,9 @@ class GrabCore:
                 if '-555' in msg or '-9' in msg:
                     got_555 = True
                 if '没有名额' in msg or '已选其他班' in msg or '时间冲突' in msg:
-                    exhausted.add(c['dcid'])
+                    exhausted.add((c['name'], c['sn']))
+                if len(courses) > 1:
+                    time.sleep(0.02)
 
             if not primary and backup and not switched_to_backup:
                 if self.primary_courses:
@@ -566,14 +562,14 @@ class GrabCore:
                 switched_to_backup = True
 
             if got_555:
-                delay = min(delay * 1.5, 2.0)
+                delay = min(delay * 1.5, 3.0)
                 if delay < 0.3:
                     delay = 0.3
                 self.log(f'⚠ 操作过快(-555)，减速至 {delay:.2f}秒/轮')
             elif round_count % 10 == 0 and delay > 0.1:
                 delay = max(delay * 0.8, 0.1)
 
-            if round_count % 5 == 0 and self.lubn:
+            if round_count % 10 == 0 and self.lubn:
                 fresh = self.find_all_courses(refresh=True)
                 if not fresh:
                     self.log('⚠ 刷新余量失败：未能获取课程列表(page_html可能为空)')
@@ -601,75 +597,5 @@ class GrabCore:
             self.log(f'第{round_count}轮 已提交{fail_count}次 间隔{delay:.2f}秒')
 
             time.sleep(delay)
-
-        return False
-
-    def _scavenge(self, stop_check):
-        attempt = 0
-        delay = 1.5
-        all_courses = self.primary_courses + self.backup_courses
-        while not stop_check():
-            attempt += 1
-            got_555 = False
-
-            if self.lubn:
-                fresh = self.find_all_courses(refresh=True)
-                if fresh:
-                    fresh_map = {(c['name'], c['sn']): c for c in fresh}
-                    for c in all_courses:
-                        key = (c['name'], c['sn'])
-                        if key in fresh_map:
-                            c['dcid'] = fresh_map[key]['dcid']
-                            c['remaining'] = fresh_map[key]['remaining']
-                            c['capacity'] = fresh_map[key]['capacity']
-                    self._update(all_courses)
-                else:
-                    self.log(f'[捡漏 #{attempt}] ⚠ 刷新余量失败')
-
-            scan_info = [f'{c["name"]}班{c["sn"]}:{c["remaining"]}/{c["capacity"]}' for c in all_courses]
-            self.log(f'[捡漏 #{attempt}] 扫描: {", ".join(scan_info)}')
-
-            for c in self.primary_courses:
-                if stop_check():
-                    return False
-                if c['remaining'] > 0:
-                    self.log(f'[捡漏 #{attempt}] [主] {c["name"]} 班号{c["sn"]} 余量{c["remaining"]}/{c["capacity"]}，立即提交！')
-                    success, msg = self.submit_select(c)
-                    if success:
-                        self.log(f'✅ 捡漏成功: {c["name"]} 班号{c["sn"]} → {msg}')
-                        return True
-                    else:
-                        self.log(f'提交失败: {msg}')
-                        if 'Cookie过期' in msg:
-                            return False
-                        if '-555' in msg or '-9' in msg:
-                            got_555 = True
-                        if '没有名额' in msg:
-                            c['remaining'] = 0
-
-            for c in self.backup_courses:
-                if stop_check():
-                    return False
-                if c['remaining'] > 0:
-                    self.log(f'[捡漏 #{attempt}] [备] {c["name"]} 班号{c["sn"]} 余量{c["remaining"]}/{c["capacity"]}，立即提交！')
-                    success, msg = self.submit_select(c)
-                    if success:
-                        self.log(f'✅ 捡漏成功: {c["name"]} 班号{c["sn"]} → {msg}')
-                        return True
-                    else:
-                        self.log(f'提交失败: {msg}')
-                        if 'Cookie过期' in msg:
-                            return False
-                        if '-555' in msg or '-9' in msg:
-                            got_555 = True
-                        if '没有名额' in msg:
-                            c['remaining'] = 0
-
-            if got_555:
-                delay = min(delay * 1.5, 5.0)
-                self.log(f'⚠ 操作过快，捡漏间隔增至 {delay:.1f}秒')
-            elif delay > 1.5:
-                delay = max(delay * 0.8, 1.5)
-            time.sleep(delay + random.uniform(0, 0.5))
 
         return False
