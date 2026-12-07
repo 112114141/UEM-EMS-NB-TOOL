@@ -254,6 +254,21 @@ class GrabCore:
             return False, '选课页面中没有课程数据'
         return True, courses
 
+    @staticmethod
+    def _clean_cell(fragment):
+        """去除HTML标签和常见HTML实体，返回纯文本"""
+        text = re.sub(r'<[^>]+>', '', fragment)
+        text = text.replace('&nbsp;', ' ').replace('&#160;', ' ')
+        text = text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
+        return text.strip()
+
+    @classmethod
+    def _cell_int(cls, fragment):
+        """从单元格中提取第一个数字，失败返回0"""
+        text = cls._clean_cell(fragment)
+        m = re.search(r'\d+', text)
+        return int(m.group()) if m else 0
+
     def _parse_courses_from_html(self, html, keyword='', class_name=''):
         courses = []
         trs = re.findall(r'<tr class="item"[^>]*>.*?</tr>', html, re.S)
@@ -261,16 +276,14 @@ class GrabCore:
             tds = re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)
             if len(tds) < 7:
                 continue
-            name = re.sub(r'<[^>]+>', '', tds[1]).strip()
+            name = self._clean_cell(tds[1])
             if keyword and keyword not in name:
                 continue
-            sn = re.sub(r'<[^>]+>', '', tds[2]).strip()
-            assign = re.sub(r'<[^>]+>', '', tds[3]).strip()
-            credit = re.sub(r'<[^>]+>', '', tds[4]).strip()
-            capacity = re.sub(r'<[^>]+>', '', tds[5]).strip()
-            selected = re.sub(r'<[^>]+>', '', tds[6]).strip()
-            cap = int(capacity) if capacity.isdigit() else 0
-            sel = int(selected) if selected.isdigit() else 0
+            sn = self._clean_cell(tds[2])
+            assign = self._clean_cell(tds[3])
+            credit = self._clean_cell(tds[4])
+            cap = self._cell_int(tds[5])
+            sel = self._cell_int(tds[6])
             dcid_m = re.search(r'Selecting\(this,["\'](\d+)["\']', tr)
             luid_m = re.search(r'luid=["\'](\d+)["\']', tr)
             dcid = dcid_m.group(1) if dcid_m else ''
