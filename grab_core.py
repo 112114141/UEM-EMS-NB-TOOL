@@ -27,6 +27,7 @@ class GrabCore:
         self.cstask_id = None
         self.page_html = None
         self.select_page_path = None
+        self.courses = []
         self._log = log_func or print
         self._update = update_func or (lambda courses: None)
         self._alert = alert_func or (lambda msg: None)
@@ -178,9 +179,6 @@ class GrabCore:
             return self.base_url + url
         return self.base_url + '/' + url
 
-    def find_course(self, keyword):
-        courses = self.find_all_courses(keyword)
-        return courses[0] if courses else None
 
     def find_all_courses(self, keyword='', class_name='', refresh=False):
         if refresh:
@@ -404,7 +402,7 @@ class GrabCore:
         self.log(f'  ⚠ 未知返回: {text[:200]}')
         return False, text[:100]
 
-    def run(self, open_time, advance_seconds, primary_courses, backup_courses, stop_check):
+    def run(self, open_time, advance_seconds, courses, stop_check):
         self.log('=== 抢课脚本启动 ===')
 
         self.log('正在校准服务器时间...')
@@ -455,26 +453,17 @@ class GrabCore:
             if self.select_url:
                 self.log(f'  选课接口: {self.select_url}')
 
-        if primary_courses:
-            self.primary_courses = primary_courses
-            self.log(f'✓ 主选课程: {len(primary_courses)} 个教学班:')
-            for c in primary_courses:
-                self.log(f'  [主] {c["name"]} 班号{c["sn"]} dcid={c["dcid"]}')
-        elif backup_courses:
-            self.primary_courses = []
-            self.log('未选主选课程，仅使用备选')
+        if courses:
+            self.courses = courses
+            self.log(f'✓ 勾选课程: {len(courses)} 个教学班:')
+            for c in courses:
+                self.log(f'  {c["name"]} 班号{c["sn"]} dcid={c["dcid"]}')
         else:
-            self.primary_courses = []
-            self.log('未勾选课程，到点后将自动拉取全部课程')
-
-        self.backup_courses = backup_courses
-        if backup_courses:
-            self.log(f'✓ 备选课程: {len(backup_courses)} 个教学班:')
-            for c in backup_courses:
-                self.log(f'  [备] {c["name"]} 班号{c["sn"]} dcid={c["dcid"]}')
+            self.courses = []
+            self.log('未勾选课程，到点后自动拉取全部课程')
 
         just_loaded = False
-        if not self.primary_courses and not self.backup_courses:
+        if not self.courses:
             self.log('>>> 正在从教务系统拉取全部课程...')
             result = []
             if self.page_html:
@@ -487,8 +476,8 @@ class GrabCore:
                     self.log(f'✗ 拉取课程失败: {loaded}')
                     return False
                 result = loaded
-            self.primary_courses = result
-            self.log(f'✓ 已拉取 {len(result)} 个教学班，全部作为主选')
+            self.courses = result
+            self.log(f'✓ 已拉取 {len(result)} 个教学班，全部作为目标')
             self._update(result)
             just_loaded = True
 
@@ -496,10 +485,9 @@ class GrabCore:
             self.log('✓ 课程数据已是最新，跳过重复刷新')
         else:
             self.log('正在从选课页面刷新课程数据（对齐最新dcid/余量）...')
-            all_selected = self.primary_courses + self.backup_courses
-            if self._refresh_course_data(all_selected):
+            if self._refresh_course_data(self.courses):
                 self.log('✓ 课程数据已对齐最新选课任务')
-                for c in all_selected:
+                for c in self.courses:
                     self.log(f'  {c["name"]} 班号{c["sn"]} dcid={c["dcid"]} 余量{c["remaining"]}/{c["capacity"]}')
             else:
                 self.log('⚠ 课程数据刷新失败，使用已拉取数据继续')
@@ -523,30 +511,21 @@ class GrabCore:
         delay = 0.1
         round_count = 0
         exhausted = set()
-        switched_to_backup = False
         rush_start = time.time()
+        last_stat_time = rush_start
+        last_stat_count = 0
+
+        self.log(f'目标 {len(self.courses)} 个教学班，开始轮询提交')
 
         while not stop_check():
             if time.time() - rush_start > 30:
                 self.log('⚠ 秒抢已持续30秒，结束')
                 return False
 
-            primary = [c for c in self.primary_courses if (c['name'], c['sn']) not in exhausted]
-            backup = [c for c in self.backup_courses if (c['name'], c['sn']) not in exhausted]
-            if primary:
-                courses = primary
-            elif backup:
-                courses = backup
-            else:
-                all_courses = self.primary_courses + self.backup_courses
-                if all_courses and all((c['name'], c['sn']) in exhausted for c in all_courses):
-                    self.log('⚠ 所有课程都没名额，结束')
-                    return False
-                courses = self.backup_courses or self.primary_courses
-
+            courses = [c for c in self.courses if (c['name'], c['sn']) not in exhausted]
             if not courses:
-                time.sleep(0.5)
-                continue
+                self.log('⚠ 所有课程都没名额或不可选，结束')
+                return False
 
             round_count += 1
             got_555 = False
@@ -558,8 +537,7 @@ class GrabCore:
                 if success:
                     self.log(f'✅ 秒抢命中: {c["name"]} 班号{c["sn"]} → {msg}')
                     return True
-                else:
-                    self.log(f'  ✗ {c["name"]} 班号{c["sn"]} → {msg}')
+                self.log(f'  ✗ {c["name"]} 班号{c["sn"]} → {msg}')
                 if '操作过快' in msg or '上次请求未完成' in msg:
                     got_555 = True
                 if '没有名额' in msg or '已选其他班' in msg or '时间冲突' in msg:
@@ -567,18 +545,18 @@ class GrabCore:
                 if len(courses) > 1:
                     time.sleep(0.02)
 
-            if not primary and backup and not switched_to_backup:
-                if self.primary_courses:
-                    self.log(f'⚠ 主选全部没名额，已切换备选({len(backup)}个)')
-                else:
-                    self.log(f'⚠ 无主选课程，直接使用备选({len(backup)}个)')
-                switched_to_backup = True
+            now = time.time()
+            if now - last_stat_time >= 3:
+                rate = (fail_count - last_stat_count) / (now - last_stat_time)
+                self.log(f'📈 速率 {rate:.1f} 次/秒 | 第{round_count}轮 | 累计{fail_count}次')
+                last_stat_time = now
+                last_stat_count = fail_count
 
             if got_555:
                 delay = min(delay * 1.5, 3.0)
                 if delay < 0.3:
                     delay = 0.3
-                self.log(f'⚠ 操作过快(-555)，减速至 {delay:.2f}秒/轮')
+                self.log(f'⚠ 操作过快，减速至 {delay:.2f}秒/轮')
             elif round_count % 10 == 0 and delay > 0.1:
                 delay = max(delay * 0.8, 0.1)
 
@@ -589,14 +567,14 @@ class GrabCore:
                 else:
                     fresh_map = {(c['name'], c['sn']): c for c in fresh}
                     matched = 0
-                    for c in self.primary_courses + self.backup_courses:
+                    for c in self.courses:
                         key = (c['name'], c['sn'])
                         if key in fresh_map:
                             c['dcid'] = fresh_map[key]['dcid']
                             c['remaining'] = fresh_map[key]['remaining']
                             c['capacity'] = fresh_map[key]['capacity']
                             matched += 1
-                    self._update(self.primary_courses + self.backup_courses)
+                    self._update(self.courses)
                     if matched == 0:
                         self.log(f'⚠ 余量刷新：获取到{len(fresh)}条课程但均不匹配')
                     else:

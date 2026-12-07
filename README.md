@@ -18,14 +18,16 @@ A small tool to help you grab courses. At the moment registration opens, it fire
 
 ## ✨ 功能 | Features
 
-- 📋 **主选/备选勾选 / Primary & backup selection**: 课程列表分「主」「备」两列独立勾选，可任意勾选多个课程，同一行互斥；主选行标绿色、备选行标黄色 / Two-column selection: primary + backup, tick as many courses as you want, mutually exclusive per row; primary rows highlighted green, backup rows yellow
+- 📋 **一键勾选 / One-click selection**: 课程列表单列「选」勾选，勾哪个抢哪个，可任意多选，绿色标记已选 / Single "Select" column, tick whatever you want to grab, multi-select supported, green highlight for selected rows
 - 📦 **自动拉取课程 / Auto-fetch courses**: 一键从教务系统实时拉取当前选课任务的全部课程，不用手动填班级，不依赖内置数据 / One-click fetch of all courses for the current selection task from the academic system — no class name, no built-in data
 - 🔍 **课程搜索 / Course search**: 课程太多？输入关键词快速过滤 / Too many courses? Filter quickly by keyword
-- ⚡ **秒抢 / Rush grab**: 串行提交，主选轮询→主选全没名额自动切换备选，30秒未中自动结束 / Serial submission, primary rotation → auto-switch to backup when primary exhausted; ends after 30s if unsuccessful
+- ⚡ **秒抢 / Rush grab**: 轮询提交所有勾选课程，每 3 秒输出实际速率（次/秒），30 秒未中自动结束 / Round-robin submission for all selected courses, actual rate (req/s) logged every 3s, auto-stops after 30s
 - 🔧 **-555自动减速 / -555 auto-throttle**: 触发操作过快时延迟自动翻倍，连续10轮无-555自动恢复 / Auto-doubles delay on rate limit, recovers after 10 clean rounds
 - 🔑 **Cookie验证 / Cookie validation**: 一键验证Cookie是否有效，抢课中途过期弹窗提醒 / One-click Cookie validity check, popup alert if it expires mid-rush
 - 🕐 **时间校准 / Time calibration**: 自动从服务器校准时间，电脑时间不准也不怕 / Auto-calibrates from server time, no worries if your clock is off
+- ⏰ **快捷时间 / Quick time**: 日期+时间输入框，支持直接粘贴，另有「1分钟后」「5分钟后」快捷按钮 / Date + time inputs with paste support, plus "1 min" and "5 min" quick buttons
 - 📝 **日志颜色区分 / Color-coded logs**: 成功绿色、失败红色、警告橙色、信息蓝色 / Green=success, red=failure, orange=warning, blue=info
+- 🖥️ **自适应窗口 / Adaptive window**: 窗口按屏幕比例自动调整，支持自由缩放 / Auto-sized by screen ratio, freely resizable
 - 🖱️ **傻瓜式 UI / Idiot-proof UI**: 双击 exe 就能用，不装 Python，不装任何依赖 / Double-click the exe, no Python or dependencies needed
 
 ## 📖 使用说明 | Usage
@@ -54,9 +56,9 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 ```
 开放时间前 N 秒 / N seconds before open time
     ↓
-秒抢模式（串行提交）/ Rush mode (serial submission)
+秒抢模式（轮询提交所有勾选课程）/ Rush mode (round-robin all selected courses)
     ├─ 抢到 → ✅ 结束 / Got it → ✅ Done
-    ├─ 主选全没名额 → 自动切换备选 / Primary exhausted → auto-switch to backup
+    ├─ 所有课程都没名额 → 结束 / All exhausted → Done
     └─ 持续 30 秒未抢到 → 结束 / Still unsuccessful after 30s → Done
 ```
 
@@ -68,7 +70,16 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 📝 更新记录 | Changelog
 
-### v2.2（当前 / Current）
+### v2.3（当前 / Current）
+
+- 简化勾选：删除主选/备选两列，改为单列「选」，勾哪个抢哪个 / Simplified selection: single "Select" column instead of primary/backup columns
+- 时间设置优化：日期+时间输入框（支持粘贴）+「1分钟后」「5分钟后」快捷按钮 / Time setting: date + time inputs (paste-friendly) plus "1 min" / "5 min" quick buttons
+- 窗口自适应屏幕比例，支持自由缩放 / Adaptive window sized by screen ratio, freely resizable
+- 秒抢日志每 3 秒输出实际提交速率（次/秒）/ Rush logs actual submission rate (req/s) every 3 seconds
+- 拉取课程时 Cookie 过期也会弹窗提醒 / Cookie expiry popup also works when fetching courses
+- 移除未使用的 find_course 方法，清理冗余代码 / Removed unused find_course method
+
+### v2.2
 
 - 修复余量解析：兼容页面 `&nbsp;` 等 HTML 实体，满员正确显示 0/40 / Fixed capacity parsing: handles `&nbsp;` entities, full courses correctly show 0/40
 - 删除捡漏模式，只保留秒抢，30 秒未中自动结束 / Removed scavenge mode, rush only, auto-stops after 30s
@@ -81,7 +92,7 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 ### v2.1
 
 - 通用版重构：删除内置课程数据、班级查找、选课个数限制 / General refactor: removed built-in data, class lookup, course count limits
-- 新增「拉取课程」「课程搜索」「全选主选」「清空选择」 / Added fetch, search, select-all and clear buttons
+- 新增「拉取课程」「课程搜索」「全选」「清空」 / Added fetch, search, select-all and clear buttons
 - 开始时间默认留空 / Open time left empty by default
 - 适配教务系统最新返回码（-51 成功、-204/-203/-199 等） / Adapted to latest return codes (-51 success, -204/-203/-199 etc.)
 
