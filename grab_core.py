@@ -5,7 +5,7 @@ import re
 import json
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from courses_data import BUILTIN_COURSES
+
 
 
 class GrabCore:
@@ -253,23 +253,21 @@ class GrabCore:
         self.log(f'  课程数据刷新: {updated}/{len(courses)} 个匹配成功')
         return updated > 0
 
-    def find_courses_for_class(self, class_name):
-        return self.find_all_courses(keyword='', class_name=class_name)
-
-    @staticmethod
-    def get_builtin_courses(class_name=''):
-        courses = []
-        for c in BUILTIN_COURSES:
-            if class_name and class_name not in c['classes']:
-                continue
-            courses.append({
-                'name': c['name'], 'sn': c['sn'], 'assign': c['assign'],
-                'credit': c['credit'], 'capacity': c['capacity'],
-                'remaining': -1,
-                'dcid': c['dcid'], 'course_id': c['course_id'],
-                'classes': c['classes'], 'raw': {}
-            })
-        return courses
+    def load_all_courses(self):
+        """从教务系统拉取当前选课任务的全部课程"""
+        r = self._start_select()
+        if r['status'] == 'auth_error':
+            return False, 'Cookie已过期或无效，请重新获取'
+        if r['status'] != 'success':
+            return False, f'无法拉取课程：{r["message"]}'
+        self.lubn = r['lubn']
+        self.select_type = r['type']
+        if not self._extract_apis_from_page(self.lubn, self.select_type):
+            return False, '选课页面加载失败，请稍后重试'
+        courses = self._parse_courses_from_html(self.page_html)
+        if not courses:
+            return False, '选课页面中没有课程数据'
+        return True, courses
 
     def _parse_courses_from_html(self, html, keyword='', class_name=''):
         courses = []
@@ -404,7 +402,7 @@ class GrabCore:
             pass
         return False, text[:100]
 
-    def run(self, open_time, advance_seconds, class_name, primary_courses, backup_courses, stop_check):
+    def run(self, open_time, advance_seconds, primary_courses, backup_courses, stop_check):
         self.log('=== 抢课脚本启动 ===')
 
         self.log('正在校准服务器时间...')
@@ -426,8 +424,6 @@ class GrabCore:
             self.log(f'  选课接口: {self.select_url}')
         if self.cstask_id:
             self.log(f'  选课任务ID: {self.cstask_id}')
-
-        self.log(f'目标班级: {class_name}')
 
         start_time = open_time - timedelta(seconds=advance_seconds)
         self.log(f'计划开始时间: {start_time.strftime("%Y-%m-%d %H:%M:%S")}（提前 {advance_seconds} 秒）')
@@ -466,18 +462,24 @@ class GrabCore:
             self.primary_courses = []
             self.log('未选主选课程，仅使用备选')
         else:
-            courses = self.get_builtin_courses(class_name)
-            if not courses:
-                self.log(f'✗ 内置数据中未找到 [{class_name}] 可选课程')
-                return False
-            self.primary_courses = courses
-            self.log(f'✓ 内置数据: [{class_name}] 共 {len(courses)} 个教学班作为主选')
+            self.primary_courses = []
+            self.log('未勾选课程，到点后将自动拉取全部课程')
 
         self.backup_courses = backup_courses
         if backup_courses:
             self.log(f'✓ 备选课程: {len(backup_courses)} 个教学班:')
             for c in backup_courses:
                 self.log(f'  [备] {c["name"]} 班号{c["sn"]} dcid={c["dcid"]}')
+
+        if not self.primary_courses and not self.backup_courses:
+            self.log('>>> 正在从教务系统拉取全部课程...')
+            ok, result = self.load_all_courses()
+            if not ok:
+                self.log(f'✗ 拉取课程失败: {result}')
+                return False
+            self.primary_courses = result
+            self.log(f'✓ 已拉取 {len(result)} 个教学班，全部作为主选')
+            self._update(result)
 
         self.log('正在从选课页面刷新课程数据（对齐最新dcid/余量）...')
         all_selected = self.primary_courses + self.backup_courses
@@ -486,7 +488,7 @@ class GrabCore:
             for c in all_selected:
                 self.log(f'  {c["name"]} 班号{c["sn"]} dcid={c["dcid"]} 余量{c["remaining"]}/{c["capacity"]}')
         else:
-            self.log('⚠ 课程数据刷新失败，使用内置数据继续')
+            self.log('⚠ 课程数据刷新失败，使用已拉取数据继续')
 
         self.log('>>> 开始秒抢！')
         success = self._rush(stop_check)
@@ -589,7 +591,10 @@ class GrabCore:
                     if matched == 0:
                         self.log(f'⚠ 余量刷新：获取到{len(fresh)}条课程但均不匹配')
                     else:
-                        remain_info = [f'{c["name"]}班{c["sn"]}:{c["remaining"]}/{c["capacity"]}' for c in courses if (c['name'], c['sn']) in fresh_map]
+                        remain_info = [
+                            f'{c["name"]}班{c["sn"]}:{c["remaining"]}/{c["capacity"]}'
+                            for c in courses if (c['name'], c['sn']) in fresh_map
+                        ]
                         if remain_info:
                             self.log(f'📊 余量/容量(剩余/总容量): {", ".join(remain_info)}')
 

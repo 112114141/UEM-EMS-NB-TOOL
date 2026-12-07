@@ -25,16 +25,17 @@ class GrabUI:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title('UEM Course Grabbing Tool')
-        self.root.geometry('800x780')
+        self.root.geometry('860x820')
         self.root.resizable(False, False)
         self.core = None
         self.stop_flag = False
         self.grab_thread = None
         self.verify_thread = None
-        self.main_vars = []
-        self.backup_vars = []
+        self.fetch_thread = None
+        self.all_courses = []
         self.course_data = []
-        self.main_course_name = None
+        self.main_sel = set()
+        self.backup_sel = set()
         self._build_ui()
         self._center_window()
 
@@ -59,9 +60,9 @@ class GrabUI:
             row=0, column=0, sticky='nw', pady=2
         )
         cookie_inner = ttk.Frame(info_frame)
-        cookie_inner.grid(row=0, column=1, sticky='we', pady=2)
+        cookie_inner.grid(row=0, column=1, columnspan=3, sticky='we', pady=2)
         self.cookie_text = tk.Text(
-            cookie_inner, height=3, width=60, wrap='none',
+            cookie_inner, height=3, width=72, wrap='none',
             font=_mono_font(8), relief='sunken', borderwidth=1
         )
         cookie_scroll = ttk.Scrollbar(
@@ -72,27 +73,42 @@ class GrabUI:
         self.cookie_text.pack(side='left', fill='x', expand=True)
         cookie_scroll.pack(side='left', fill='y')
 
+        action_frame = ttk.Frame(info_frame)
+        action_frame.grid(row=1, column=1, columnspan=3, sticky='we', pady=(4, 0))
         self.verify_btn = ttk.Button(
-            info_frame, text='验证', command=self.verify_cookie
+            action_frame, text='验证Cookie', command=self.verify_cookie, width=12
         )
-        self.verify_btn.grid(row=0, column=2, sticky='nw', padx=(6, 0), pady=2)
+        self.verify_btn.pack(side='left')
         self.verify_var = tk.StringVar(value='')
-        ttk.Label(info_frame, textvariable=self.verify_var,
-                  font=_font(9)).grid(row=0, column=3, sticky='nw', padx=(6, 0), pady=2)
+        ttk.Label(action_frame, textvariable=self.verify_var,
+                  font=_font(9)).pack(side='left', padx=(8, 16))
 
-        ttk.Label(info_frame, text='我的班级:').grid(
-            row=1, column=0, sticky='w', pady=2
+        self.fetch_btn = ttk.Button(
+            action_frame, text='拉取课程', command=self.fetch_courses, width=12
         )
-        self.class_entry = ttk.Entry(info_frame, width=20)
-        self.class_entry.grid(row=1, column=1, sticky='w', pady=2)
-        self.class_entry.bind('<KeyRelease>', lambda e: self._refresh_course_list())
+        self.fetch_btn.pack(side='left')
+        ttk.Label(action_frame, text='搜索:').pack(side='left', padx=(16, 2))
+        self.search_entry = ttk.Entry(action_frame, width=16)
+        self.search_entry.pack(side='left')
+        self.search_entry.bind('<KeyRelease>', lambda e: self._apply_filter())
 
-        course_frame = ttk.LabelFrame(self.root, text='课程列表（点「主」设主选，只能选同一课程不同班；点「备」设备选，随便选）', padding=10)
+        self.fetch_status_var = tk.StringVar(value='填写 Cookie 后点「拉取课程」获取全部课程')
+        ttk.Label(info_frame, textvariable=self.fetch_status_var,
+                  font=_font(9)).grid(row=2, column=1, columnspan=3, sticky='w', pady=(4, 0))
+
+        course_frame = ttk.LabelFrame(
+            self.root,
+            text='课程列表（点「主」优先抢，点「备」兜底抢，可任意勾选多个，想抢哪个选哪个）',
+            padding=10
+        )
         course_frame.pack(fill='both', expand=False, padx=12, pady=4)
 
-        self.fetch_status_var = tk.StringVar(value='请先填写班级')
-        ttk.Label(course_frame, textvariable=self.fetch_status_var,
-                  font=_font(9)).pack(anchor='w', pady=(0, 4))
+        tools_frame = ttk.Frame(course_frame)
+        tools_frame.pack(fill='x', pady=(0, 4))
+        ttk.Button(tools_frame, text='全选主选', width=10,
+                   command=self._select_all_main).pack(side='left')
+        ttk.Button(tools_frame, text='清空选择', width=10,
+                   command=self._clear_selection).pack(side='left', padx=6)
 
         list_inner = ttk.Frame(course_frame)
         list_inner.pack(fill='both', expand=True)
@@ -101,7 +117,7 @@ class GrabUI:
             list_inner,
             columns=('main', 'backup', 'sn', 'assign', 'remain', 'capacity'),
             show='tree headings',
-            height=7
+            height=9
         )
         self.course_tree.heading('#0', text='课程名')
         self.course_tree.heading('main', text='主')
@@ -110,11 +126,11 @@ class GrabUI:
         self.course_tree.heading('assign', text='教师/时间')
         self.course_tree.heading('remain', text='余量')
         self.course_tree.heading('capacity', text='容量')
-        self.course_tree.column('#0', width=140, anchor='w')
+        self.course_tree.column('#0', width=150, anchor='w')
         self.course_tree.column('main', width=40, anchor='center')
         self.course_tree.column('backup', width=40, anchor='center')
         self.course_tree.column('sn', width=50, anchor='center')
-        self.course_tree.column('assign', width=180, anchor='w')
+        self.course_tree.column('assign', width=260, anchor='w')
         self.course_tree.column('remain', width=50, anchor='center')
         self.course_tree.column('capacity', width=50, anchor='center')
         self.course_tree.tag_configure('main_sel', background='#d4edda')
@@ -139,33 +155,33 @@ class GrabUI:
         sb_frame = ttk.Frame(time_frame)
         sb_frame.grid(row=0, column=1, sticky='w', pady=2)
 
-        self.year_sb = ttk.Spinbox(sb_frame, from_=2024, to=2035, width=5, justify='center', state='readonly')
-        self.year_sb.set('2026')
+        self.year_sb = ttk.Spinbox(sb_frame, from_=2024, to=2035, width=5, justify='center')
+        self.year_sb.set('')
         self.year_sb.pack(side='left')
         ttk.Label(sb_frame, text='-').pack(side='left')
 
-        self.month_sb = ttk.Spinbox(sb_frame, from_=1, to=12, width=3, justify='center', state='readonly')
-        self.month_sb.set('10')
+        self.month_sb = ttk.Spinbox(sb_frame, from_=1, to=12, width=3, justify='center')
+        self.month_sb.set('')
         self.month_sb.pack(side='left')
         ttk.Label(sb_frame, text='-').pack(side='left')
 
-        self.day_sb = ttk.Spinbox(sb_frame, from_=1, to=31, width=3, justify='center', state='readonly')
-        self.day_sb.set('9')
+        self.day_sb = ttk.Spinbox(sb_frame, from_=1, to=31, width=3, justify='center')
+        self.day_sb.set('')
         self.day_sb.pack(side='left')
         ttk.Label(sb_frame, text=' ').pack(side='left')
 
-        self.hour_sb = ttk.Spinbox(sb_frame, from_=0, to=23, width=3, justify='center', state='readonly')
-        self.hour_sb.set('16')
+        self.hour_sb = ttk.Spinbox(sb_frame, from_=0, to=23, width=3, justify='center')
+        self.hour_sb.set('')
         self.hour_sb.pack(side='left')
         ttk.Label(sb_frame, text=':').pack(side='left')
 
-        self.min_sb = ttk.Spinbox(sb_frame, from_=0, to=59, width=3, justify='center', state='readonly')
-        self.min_sb.set('00')
+        self.min_sb = ttk.Spinbox(sb_frame, from_=0, to=59, width=3, justify='center')
+        self.min_sb.set('')
         self.min_sb.pack(side='left')
         ttk.Label(sb_frame, text=':').pack(side='left')
 
-        self.sec_sb = ttk.Spinbox(sb_frame, from_=0, to=59, width=3, justify='center', state='readonly')
-        self.sec_sb.set('00')
+        self.sec_sb = ttk.Spinbox(sb_frame, from_=0, to=59, width=3, justify='center')
+        self.sec_sb.set('')
         self.sec_sb.pack(side='left')
 
         ttk.Label(time_frame, text='提前量(秒):').grid(
@@ -193,7 +209,7 @@ class GrabUI:
         ttk.Button(log_header, text='清空', command=self.clear_log).pack(side='right')
 
         self.log_text = scrolledtext.ScrolledText(
-            self.root, width=95, height=12, font=_mono_font(9),
+            self.root, width=100, height=11, font=_mono_font(9),
             state='disabled'
         )
         self.log_text.pack(fill='both', expand=True, padx=12, pady=(2, 4))
@@ -216,34 +232,43 @@ class GrabUI:
         tk.Label(watermark_frame, text='[左晟宇] with ❤️',
                  font=_font(8), fg='gray').pack(side='left')
 
-    def _refresh_course_list(self):
-        class_name = self.class_entry.get().strip()
-        if not class_name:
-            self.course_data = []
-            self.main_vars = []
-            self.backup_vars = []
-            self.main_course_name = None
-            self.course_tree.delete(*self.course_tree.get_children())
-            self.fetch_status_var.set('请先填写班级')
-            return
+    @staticmethod
+    def _key(c):
+        return (c['name'], c['sn'])
 
-        courses = GrabCore.get_builtin_courses(class_name)
-        self.course_data = courses
-        self.main_vars = [False] * len(courses)
-        self.backup_vars = [False] * len(courses)
-        self.main_course_name = None
+    def _apply_filter(self):
+        kw = self.search_entry.get().strip()
+        if kw:
+            self.course_data = [
+                c for c in self.all_courses
+                if kw in c['name'] or kw in c['sn'] or kw in c.get('assign', '')
+            ]
+        else:
+            self.course_data = list(self.all_courses)
+
         self.course_tree.delete(*self.course_tree.get_children())
-
         for i, c in enumerate(self.course_data):
+            key = self._key(c)
+            is_main = key in self.main_sel
+            is_backup = key in self.backup_sel
+            if is_main:
+                tags = ('main_sel',)
+            elif is_backup:
+                tags = ('backup_sel',)
+            else:
+                tags = ()
             self.course_tree.insert(
                 '', 'end',
                 text=c['name'],
-                values=('☐', '☐', c['sn'], c['assign'], '-', c['capacity']),
-                iid=str(i)
+                values=(
+                    '☑' if is_main else '☐',
+                    '☑' if is_backup else '☐',
+                    c['sn'], c['assign'], c['remaining'], c['capacity']
+                ),
+                iid=str(i), tags=tags
             )
-
         self.fetch_status_var.set(
-            f'共 {len(courses)} 个教学班（点「主」选主选，点「备」选备选）'
+            f'显示 {len(self.course_data)} / {len(self.all_courses)} 个教学班'
         )
 
     def _on_tree_click(self, event):
@@ -260,43 +285,47 @@ class GrabUI:
         if idx >= len(self.course_data):
             return
 
+        c = self.course_data[idx]
+        key = self._key(c)
         vals = list(self.course_tree.item(item, 'values'))
 
         if col == '#1':
-            if self.main_vars[idx]:
-                self.main_vars[idx] = False
+            if key in self.main_sel:
+                self.main_sel.discard(key)
                 vals[0] = '☐'
-                if not any(self.main_vars):
-                    self.main_course_name = None
                 self.course_tree.item(item, values=vals, tags=())
             else:
-                cname = self.course_data[idx]['name']
-                if self.main_course_name and cname != self.main_course_name:
-                    messagebox.showwarning('提示',
-                        f'主选只能选同一课程的不同班号\n当前主选: {self.main_course_name}\n该课程: {cname}')
-                    return
-                if self.backup_vars[idx]:
-                    self.backup_vars[idx] = False
+                self.main_sel.add(key)
+                if key in self.backup_sel:
+                    self.backup_sel.discard(key)
                     vals[1] = '☐'
-                self.main_vars[idx] = True
-                self.main_course_name = cname
                 vals[0] = '☑'
                 self.course_tree.item(item, values=vals, tags=('main_sel',))
 
         elif col == '#2':
-            if self.backup_vars[idx]:
-                self.backup_vars[idx] = False
+            if key in self.backup_sel:
+                self.backup_sel.discard(key)
                 vals[1] = '☐'
                 self.course_tree.item(item, values=vals, tags=())
             else:
-                if self.main_vars[idx]:
-                    self.main_vars[idx] = False
+                self.backup_sel.add(key)
+                if key in self.main_sel:
+                    self.main_sel.discard(key)
                     vals[0] = '☐'
-                    if not any(self.main_vars):
-                        self.main_course_name = None
-                self.backup_vars[idx] = True
                 vals[1] = '☑'
                 self.course_tree.item(item, values=vals, tags=('backup_sel',))
+
+    def _select_all_main(self):
+        for c in self.course_data:
+            key = self._key(c)
+            self.main_sel.add(key)
+            self.backup_sel.discard(key)
+        self._apply_filter()
+
+    def _clear_selection(self):
+        self.main_sel.clear()
+        self.backup_sel.clear()
+        self._apply_filter()
 
     def _get_log_tag(self, msg):
         if '✅' in msg or '成功' in msg:
@@ -340,21 +369,22 @@ class GrabUI:
         self.log_text.delete('1.0', 'end')
         self.log_text.config(state='disabled')
 
+    def _get_cookie(self):
+        cookie = self.cookie_text.get('1.0', 'end-1c').strip()
+        cookie = cookie.replace('\n', '').replace('\r', '').replace('\t', '')
+        if cookie and '=' not in cookie:
+            cookie = f'EXESAC.SAAS.SessionId={cookie}'
+        return cookie
+
     def verify_cookie(self):
-        cookie = self.cookie_text.get('1.0', 'end-1c').strip().replace('\n', '').replace('\r', '')
+        cookie = self._get_cookie()
         if not cookie:
             messagebox.showwarning('提示', '请填写 Cookie')
             return
-        if '=' not in cookie:
-            cookie = f'EXESAC.SAAS.SessionId={cookie}'
-
         self.verify_btn.config(state='disabled')
         self.verify_var.set('验证中...')
-
         self.verify_thread = threading.Thread(
-            target=self._run_verify,
-            args=(cookie,),
-            daemon=True
+            target=self._run_verify, args=(cookie,), daemon=True
         )
         self.verify_thread.start()
 
@@ -373,40 +403,79 @@ class GrabUI:
         self.verify_btn.config(state='normal')
         self.verify_var.set(msg)
 
-    def start_grab(self):
-        cookie = self.cookie_text.get('1.0', 'end-1c').strip().replace('\n', '').replace('\r', '')
-        if '=' not in cookie:
-            cookie = f'EXESAC.SAAS.SessionId={cookie}'
-        class_name = self.class_entry.get().strip()
-        time_str = f'{self.year_sb.get()}-{self.month_sb.get()}-{self.day_sb.get()} {self.hour_sb.get()}:{self.min_sb.get()}:{self.sec_sb.get()}'
-        advance_str = self.advance_entry.get().strip()
-
+    def fetch_courses(self):
+        cookie = self._get_cookie()
         if not cookie:
             messagebox.showwarning('提示', '请填写 Cookie')
             return
-        if not class_name:
-            messagebox.showwarning('提示', '请填写班级')
+        self.fetch_btn.config(state='disabled')
+        self.fetch_status_var.set('正在拉取课程...')
+        self.fetch_thread = threading.Thread(
+            target=self._run_fetch, args=(cookie,), daemon=True
+        )
+        self.fetch_thread.start()
+
+    def _run_fetch(self, cookie):
+        try:
+            core = GrabCore(cookie)
+            ok, result = core.load_all_courses()
+            if ok:
+                self.root.after(0, lambda: self._on_fetch_done(True, result, ''))
+            else:
+                self.root.after(0, lambda: self._on_fetch_done(False, None, result))
+        except Exception as e:
+            self.root.after(0, lambda: self._on_fetch_done(False, None, f'异常: {e}'))
+
+    def _on_fetch_done(self, ok, courses, msg):
+        self.fetch_btn.config(state='normal')
+        if not ok:
+            self.fetch_status_var.set(f'✗ {msg}')
+            return
+        self.all_courses = courses
+        self.main_sel.clear()
+        self.backup_sel.clear()
+        self._apply_filter()
+        self.fetch_status_var.set(
+            f'✓ 已拉取 {len(courses)} 个教学班（点「主」或「备」勾选要抢的课程）'
+        )
+
+    def start_grab(self):
+        cookie = self._get_cookie()
+        if not cookie:
+            messagebox.showwarning('提示', '请填写 Cookie')
             return
 
+        parts = [
+            self.year_sb.get().strip(), self.month_sb.get().strip(),
+            self.day_sb.get().strip(), self.hour_sb.get().strip(),
+            self.min_sb.get().strip(), self.sec_sb.get().strip(),
+        ]
+        if not all(parts):
+            messagebox.showwarning('提示', '请填写完整的开放时间')
+            return
         try:
-            open_time = datetime.strptime(time_str, '%Y-%m-%d %H:%M:%S')
+            open_time = datetime.strptime(
+                f'{parts[0]}-{parts[1]}-{parts[2]} {parts[3]}:{parts[4]}:{parts[5]}',
+                '%Y-%m-%d %H:%M:%S'
+            )
         except ValueError:
             messagebox.showwarning('提示', '时间格式错误')
             return
 
         try:
-            advance = float(advance_str)
+            advance = float(self.advance_entry.get().strip())
         except ValueError:
             advance = 10.0
 
-        primary = [self.course_data[i] for i in range(len(self.course_data))
-                    if i < len(self.main_vars) and self.main_vars[i]]
-        backup = [self.course_data[i] for i in range(len(self.course_data))
-                   if i < len(self.backup_vars) and self.backup_vars[i]]
+        primary = [c for c in self.all_courses if self._key(c) in self.main_sel]
+        backup = [c for c in self.all_courses if self._key(c) in self.backup_sel]
 
         if not primary and not backup:
-            messagebox.showwarning('提示', '请至少选一个主选或备选课程')
-            return
+            if not messagebox.askyesno(
+                '提示',
+                '还未勾选课程。\n\n到点后工具将自动拉取全部课程并全部抢。\n是否继续？'
+            ):
+                return
 
         self.stop_flag = False
         self.start_btn.config(state='disabled')
@@ -417,7 +486,7 @@ class GrabUI:
         self.core = GrabCore(cookie, log_func=self.log, update_func=self._update_courses)
         self.grab_thread = threading.Thread(
             target=self._run_grab,
-            args=(open_time, advance, class_name, primary, backup),
+            args=(open_time, advance, primary, backup),
             daemon=True
         )
         self.grab_thread.start()
@@ -425,22 +494,23 @@ class GrabUI:
     def _update_courses(self, courses):
         def do_update():
             key_map = {(c['name'], c['sn']): c for c in courses}
+            for c in self.all_courses:
+                key = (c['name'], c['sn'])
+                if key in key_map:
+                    c['remaining'] = key_map[key]['remaining']
+                    c['capacity'] = key_map[key]['capacity']
             items = self.course_tree.get_children()
             for i, cd in enumerate(self.course_data):
-                key = (cd['name'], cd['sn'])
-                if key in key_map and i < len(items):
-                    fresh = key_map[key]
-                    cd['remaining'] = fresh['remaining']
-                    cd['capacity'] = fresh['capacity']
+                if i < len(items):
                     vals = list(self.course_tree.item(items[i], 'values'))
                     vals[4] = cd['remaining']
                     vals[5] = cd['capacity']
                     self.course_tree.item(items[i], values=vals)
         self.root.after(0, do_update)
 
-    def _run_grab(self, open_time, advance, class_name, primary, backup):
+    def _run_grab(self, open_time, advance, primary, backup):
         try:
-            self.core.run(open_time, advance, class_name, primary, backup,
+            self.core.run(open_time, advance, primary, backup,
                           lambda: self.stop_flag)
         except Exception as e:
             self.log(f'✗ 程序异常: {e}')

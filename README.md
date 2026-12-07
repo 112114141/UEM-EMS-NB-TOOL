@@ -12,16 +12,17 @@
 
 A small tool to help you grab courses. At the moment registration opens, it fires 100× faster than your fingers — hence the name: NB TOOL.
 
-**原理很简单**：填个 Cookie 和班级，选好主选备选课程，它在开放时间前就开始疯狂提交选课请求，抢到为止。抢不到？没关系，它还会帮你蹲守，等别人退课了立刻补上。
+**原理很简单**：填个 Cookie，点一下「拉取课程」，勾选想抢的课，设好开放时间，它就会在开放前开始疯狂提交选课请求，抢到为止。抢不到？没关系，它还会帮你蹲守，等别人退课了立刻补上。
 
-**How it works**: Enter your Cookie and class name, pick your primary and backup courses. It starts blasting registration requests before the open time and doesn't stop until you get the course. Didn't get it? No worries — it switches to sentry mode and grabs it the instant someone drops it.
+**How it works**: Enter your Cookie, click "Fetch Courses", tick the courses you want, set the open time, and it starts blasting registration requests before the open time and doesn't stop until you get the course. Didn't get it? No worries — it switches to sentry mode and grabs it the instant someone drops it.
 
 ## ✨ 功能 | Features
 
-- 📋 **主选/备选勾选 / Primary & backup selection**: 课程列表分「主」「备」两列独立勾选，主选限同一课程不同班号，备选随便选，同一行互斥；主选行标绿色、备选行标黄色 / Two-column selection: primary (same course, different sections) + backup (anything goes), mutually exclusive per row; primary rows highlighted green, backup rows yellow
-- 📦 **课程数据内置 / Built-in course data**: 189个教学班数据内置，填班级即可显示可选课程，零延迟 / 189 course sections built-in, just type your class name — zero latency
+- 📋 **主选/备选勾选 / Primary & backup selection**: 课程列表分「主」「备」两列独立勾选，可任意勾选多个课程，同一行互斥；主选行标绿色、备选行标黄色 / Two-column selection: primary + backup, tick as many courses as you want, mutually exclusive per row; primary rows highlighted green, backup rows yellow
+- 📦 **自动拉取课程 / Auto-fetch courses**: 一键从教务系统实时拉取当前选课任务的全部课程，不用手动填班级，不依赖内置数据 / One-click fetch of all courses for the current selection task from the academic system — no class name, no built-in data
+- 🔍 **课程搜索 / Course search**: 课程太多？输入关键词快速过滤 / Too many courses? Filter quickly by keyword
 - ⚡ **秒抢 / Rush grab**: 串行提交，主选轮询→主选全没名额自动切换备选 / Serial submission, primary rotation → auto-switch to backup when primary exhausted
-- 🎣 **捡漏 / Scavenge**: 秒抢没中？自动转入蹲守模式，每5轮刷新余量，有人退课秒补位 / Missed the rush? Auto-switches to sentry mode, refreshes capacity every 5 rounds, instantly fills vacated spots
+- 🎣 **捡漏 / Scavenge**: 秒抢没中？自动转入蹲守模式，每轮刷新余量，有人退课秒补位 / Missed the rush? Auto-switches to sentry mode, refreshes capacity every round, instantly fills vacated spots
 - 🔧 **-555自动减速 / -555 auto-throttle**: 触发操作过快时延迟自动翻倍，连续10轮无-555自动恢复 / Auto-doubles delay on rate limit, recovers after 10 clean rounds
 - 🔑 **Cookie验证 / Cookie validation**: 一键验证Cookie是否有效 / One-click Cookie validity check
 - 🕐 **时间校准 / Time calibration**: 自动从服务器校准时间，电脑时间不准也不怕 / Auto-calibrates from server time, no worries if your clock is off
