@@ -5,5 +5,7 @@ dist/
 *.spec
 .codeartsdoer/
 .codegraph/
+.security/
 *.exe
-test_local.pynul
+test_local.py
+nul
