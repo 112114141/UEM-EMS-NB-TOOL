@@ -560,7 +560,7 @@ class GrabCore:
                     return True
                 else:
                     self.log(f'  ✗ {c["name"]} 班号{c["sn"]} → {msg}')
-                if '-555' in msg or '-9' in msg:
+                if '操作过快' in msg or '上次请求未完成' in msg:
                     got_555 = True
                 if '没有名额' in msg or '已选其他班' in msg or '时间冲突' in msg:
                     exhausted.add((c['name'], c['sn']))

@@ -66,6 +66,29 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 - 本工具仅供学习交流，抢课有风险，使用需谨慎 / For learning & exchange only. Grabbing courses is risky, use with caution
 - 如果抢不到，应该是你人品问题，不是工具问题 😏 / If you still can't get it, it's your karma, not the tool 😏
 
+## 📝 更新记录 | Changelog
+
+### v2.2（当前 / Current）
+
+- 修复余量解析：兼容页面 `&nbsp;` 等 HTML 实体，满员正确显示 0/40 / Fixed capacity parsing: handles `&nbsp;` entities, full courses correctly show 0/40
+- 删除捡漏模式，只保留秒抢，30 秒未中自动结束 / Removed scavenge mode, rush only, auto-stops after 30s
+- 秒抢判断改用课程名+班号，防止 dcid 变化导致重复尝试 / Rush matching by course name + section to survive dcid changes
+- 多课程提交加入间隔，防止单轮请求过密触发 -555 / Throttled multi-course submission to avoid -555
+- 日志降噪：仅未知返回打印原始值 / Log noise reduction: raw response only for unknown returns
+- Cookie 过期弹窗提醒 / Cookie expiry popup alert
+- 余量刷新间隔优化为 10 轮，未勾选时复用已加载页面 / Capacity refresh every 10 rounds; reuse loaded page when nothing selected
+
+### v2.1
+
+- 通用版重构：删除内置课程数据、班级查找、选课个数限制 / General refactor: removed built-in data, class lookup, course count limits
+- 新增「拉取课程」「课程搜索」「全选主选」「清空选择」 / Added fetch, search, select-all and clear buttons
+- 开始时间默认留空 / Open time left empty by default
+- 适配教务系统最新返回码（-51 成功、-204/-203/-199 等） / Adapted to latest return codes (-51 success, -204/-203/-199 etc.)
+
+### v2.0
+
+- 主选/备选双列、秒抢、-555 自动减速、Cookie 智能处理、时间校准 / Primary & backup columns, rush grab, -555 auto-throttle, smart Cookie handling, time calibration
+
 ## 🛠️ 技术栈 | Tech Stack
 
 - Python + requests（纯接口调用，不装浏览器）/ Pure API calls, no browser

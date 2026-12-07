@@ -19,6 +19,7 @@ jobs:
           - os: macos-latest
             artifact: NB-TOOL-mac.zip
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,3 +40,23 @@ jobs:
           file: dist/${{ matrix.artifact }}
           tag: ${{ github.ref_name }}
           overwrite: true
+          release_name: "NB-TOOL ${{ github.ref_name }}"
+          body: |
+            ## NB-TOOL ${{ github.ref_name }}
+
+            > ⚠️ 保密声明：本工具仅限应急管理大学选课使用，使用教程不公开。需要使用请联系 18845329616
+
+            ### 功能说明
+            - 一键从教务系统拉取全部课程
+            - 课程搜索过滤
+            - 主选/备选自由勾选，数量不限
+            - 秒抢提交，抢到自动停止，30 秒未抢到自动结束
+            - -555 自动减速
+            - Cookie 验证，过期弹窗提醒
+            - 时间校准
+            - 日志颜色区分
+
+            ### 下载
+            请下载对应平台版本：Windows 使用 NB-TOOL.exe，macOS 使用 NB-TOOL-mac.zip。
+
+            详细更新记录见 README 或联系作者：18845329616
