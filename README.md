@@ -21,6 +21,7 @@ A small tool to help you grab courses. At the moment registration opens, it fire
 - 📋 **一键勾选 / One-click selection**: 课程列表单列「选」勾选，勾哪个抢哪个，可任意多选，绿色标记已选 / Single "Select" column, tick whatever you want to grab, multi-select supported, green highlight for selected rows
 - 📦 **自动拉取课程 / Auto-fetch courses**: 一键从教务系统实时拉取当前选课任务的全部课程，不用手动填班级，不依赖内置数据 / One-click fetch of all courses for the current selection task from the academic system — no class name, no built-in data
 - 🔍 **课程搜索 / Course search**: 课程太多？输入关键词快速过滤 / Too many courses? Filter quickly by keyword
+- 📊 **实时余量 / Live capacity**: 勾选课程后点「刷新余量」查询真实已选人数（页面静态快照不可信），抢课中每 30 轮自动刷新 / Click "Refresh Capacity" after selecting to query real taken counts (page snapshots are unreliable), auto-refreshes every 30 rounds during rush
 - ⚡ **秒抢 / Rush grab**: 轮询提交所有勾选课程，每 3 秒输出实际速率（次/秒），30 秒未中自动结束 / Round-robin submission for all selected courses, actual rate (req/s) logged every 3s, auto-stops after 30s
 - 🔧 **-555自动减速 / -555 auto-throttle**: 触发操作过快时延迟自动翻倍，连续10轮无-555自动恢复 / Auto-doubles delay on rate limit, recovers after 10 clean rounds
 - 🔑 **Cookie验证 / Cookie validation**: 一键验证Cookie是否有效，抢课中途过期弹窗提醒 / One-click Cookie validity check, popup alert if it expires mid-rush
@@ -70,7 +71,15 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 📝 更新记录 | Changelog
 
-### v2.3（当前 / Current）
+### v2.4（当前 / Current）
+
+- 修复余量显示错误：选课页面 HTML 的「已选人数」是静态快照（全为 0），工具误算余量=容量；改用 SearchCourse 接口查询实时已选人数（其 `remaining` 字段实际是已选人数）/ Fixed wrong capacity display: the "taken" column in page HTML is a static snapshot (all zeros), making remaining equal capacity; now uses SearchCourse API for real taken counts (its `remaining` field is actually the taken count)
+- 新增「刷新余量」按钮：勾选课程后一键查询真实剩余名额 / Added "Refresh Capacity" button: one-click real remaining seats for selected courses
+- 解析页面 HTML 时余量标记为未知（-1），UI 显示「-」提示需刷新 / Page-parsed capacity marked unknown (-1), UI shows "-" until refreshed
+- 抢课过程中每 30 轮用实时接口刷新（最多 20 门，防请求过密）/ Live refresh every 30 rounds during rush (max 20 courses to avoid rate limits)
+- 实测：容量 90 / 已选 88 / 余量 2，容量 45 / 已选 44 / 余量 1 / Verified: 90 cap / 88 taken / 2 left, 45 cap / 44 taken / 1 left
+
+### v2.3
 
 - 简化勾选：删除主选/备选两列，改为单列「选」，勾哪个抢哪个 / Simplified selection: single "Select" column instead of primary/backup columns
 - 时间设置优化：日期+时间输入框（支持粘贴）+「1分钟后」「5分钟后」快捷按钮 / Time setting: date + time inputs (paste-friendly) plus "1 min" / "5 min" quick buttons
