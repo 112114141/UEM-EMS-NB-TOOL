@@ -213,24 +213,67 @@ class GrabCore:
         except Exception:
             return False
 
-    def _refresh_course_data(self, courses):
-        if not self._refresh_page_html():
+    def search_course(self, keyword, search_type='1'):
+        """通过SearchCourse接口查询课程实时数据
+        search_type: 1=课程号, 2=课程名, 3=教师名
+        返回JSON数组，字段含 courseName/sn/capacity/remaining(已选人数)/dcId/courseId
+        """
+        if not self.cstask_id:
+            return []
+        url = self.base_url + '/Student/CourseSelection/CourseSelectionHandler.ashx?action=SearchCourse'
+        try:
+            headers = {'X-Requested-With': 'XMLHttpRequest'}
+            if self.select_page_path:
+                headers['Referer'] = self.base_url + self.select_page_path
+            resp = self.session.post(url, data={
+                'type': search_type, 'content': keyword, 'cstaskId': self.cstask_id
+            }, headers=headers, timeout=5)
+            resp.encoding = 'utf-8'
+            text = resp.text.strip().lstrip('\ufeff')
+            if text in ('logintimeout', 'nopermission', '9', '8', '7', '6', '-1'):
+                return []
+            data = json.loads(text)
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    def _refresh_course_data(self, courses, max_query=20):
+        """用SearchCourse接口刷新课程实时数据（剩余量/容量/dcId/courseId）
+        max_query: 单次最多查询的课程数，防止全量课程时请求过密
+        """
+        if not self.cstask_id:
             return False
-        fresh = self._parse_courses_from_html(self.page_html)
-        if not fresh:
-            return False
-        fresh_map = {(c['name'], c['sn']): c for c in fresh}
+        cache = {}
         updated = 0
-        for c in courses:
-            key = (c['name'], c['sn'])
-            if key in fresh_map:
-                f = fresh_map[key]
-                c['dcid'] = f['dcid']
-                c['course_id'] = f['course_id']
-                c['remaining'] = f['remaining']
-                c['capacity'] = f['capacity']
+        targets = courses[:max_query]
+        for c in targets:
+            num = c.get('course_number', '')
+            if not num:
+                continue
+            if num not in cache:
+                cache[num] = self.search_course(num, '1')
+            for item in cache[num]:
+                if str(item.get('sn', '')) != c['sn']:
+                    continue
+                try:
+                    cap = int(item.get('capacity', 0) or 0)
+                    sel = int(item.get('remaining', 0) or 0)
+                except (ValueError, TypeError):
+                    break
+                c['capacity'] = cap
+                c['selected'] = sel
+                c['remaining'] = max(cap - sel, 0)
+                if item.get('dcId'):
+                    c['dcid'] = str(item['dcId'])
+                if item.get('courseId'):
+                    c['course_id'] = str(item['courseId'])
                 updated += 1
-        self.log(f'  课程数据刷新: {updated}/{len(courses)} 个匹配成功')
+                break
+        if updated:
+            extra = f'（仅前{max_query}门）' if len(courses) > max_query else ''
+            self.log(f'  实时余量刷新: {updated}/{len(targets)} 个成功{extra}')
+        else:
+            self.log(f'  ⚠ 实时余量刷新失败: 0/{len(targets)}')
         return updated > 0
 
     def load_all_courses(self):
@@ -274,6 +317,7 @@ class GrabCore:
             tds = re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)
             if len(tds) < 7:
                 continue
+            course_number = self._clean_cell(tds[0])
             name = self._clean_cell(tds[1])
             if keyword and keyword not in name:
                 continue
@@ -281,7 +325,6 @@ class GrabCore:
             assign = self._clean_cell(tds[3])
             credit = self._clean_cell(tds[4])
             cap = self._cell_int(tds[5])
-            sel = self._cell_int(tds[6])
             dcid_m = re.search(r'Selecting\(this,["\'](\d+)["\']', tr)
             luid_m = re.search(r'luid=["\'](\d+)["\']', tr)
             dcid = dcid_m.group(1) if dcid_m else ''
@@ -294,7 +337,8 @@ class GrabCore:
                 continue
             courses.append({
                 'name': name, 'sn': sn, 'assign': assign,
-                'credit': credit, 'capacity': cap, 'remaining': max(cap - sel, 0), 'selected': sel,
+                'credit': credit, 'capacity': cap, 'remaining': -1, 'selected': -1,
+                'course_number': course_number,
                 'dcid': dcid, 'course_id': luid, 'classes': classes, 'raw': {}
             })
         return courses
@@ -560,30 +604,17 @@ class GrabCore:
             elif round_count % 10 == 0 and delay > 0.1:
                 delay = max(delay * 0.8, 0.1)
 
-            if round_count % 10 == 0 and self.lubn:
-                fresh = self.find_all_courses(refresh=True)
-                if not fresh:
-                    self.log('⚠ 刷新余量失败：未能获取课程列表(page_html可能为空)')
-                else:
-                    fresh_map = {(c['name'], c['sn']): c for c in fresh}
-                    matched = 0
-                    for c in self.courses:
-                        key = (c['name'], c['sn'])
-                        if key in fresh_map:
-                            c['dcid'] = fresh_map[key]['dcid']
-                            c['remaining'] = fresh_map[key]['remaining']
-                            c['capacity'] = fresh_map[key]['capacity']
-                            matched += 1
+            if round_count % 30 == 0 and self.cstask_id:
+                if self._refresh_course_data(self.courses):
                     self._update(self.courses)
-                    if matched == 0:
-                        self.log(f'⚠ 余量刷新：获取到{len(fresh)}条课程但均不匹配')
-                    else:
-                        remain_info = [
-                            f'{c["name"]}班{c["sn"]}:{c["remaining"]}/{c["capacity"]}'
-                            for c in courses if (c['name'], c['sn']) in fresh_map
-                        ]
-                        if remain_info:
-                            self.log(f'📊 余量/容量(剩余/总容量): {", ".join(remain_info)}')
+                    remain_info = [
+                        f'{c["name"]}班{c["sn"]}:{c["remaining"]}/{c["capacity"]}'
+                        for c in self.courses if c['remaining'] >= 0
+                    ]
+                    if remain_info:
+                        self.log(f'📊 余量/容量(剩余/总容量): {", ".join(remain_info)}')
+                else:
+                    self.log('⚠ 实时余量刷新失败，继续抢课')
 
             self.log(f'第{round_count}轮 已提交{fail_count}次 间隔{delay:.2f}秒')
 

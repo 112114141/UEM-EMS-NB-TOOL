@@ -110,6 +110,10 @@ class GrabUI:
                    command=self._select_all).pack(side='left')
         ttk.Button(tools_frame, text='清空', width=8,
                    command=self._clear_selection).pack(side='left', padx=6)
+        ttk.Button(tools_frame, text='刷新余量', width=10,
+                   command=self.refresh_remaining).pack(side='left', padx=6)
+        ttk.Label(tools_frame, text='（余量显示「-」表示未查询，勾选后点「刷新余量」查实时）',
+                  font=_font(8), foreground='gray').pack(side='left', padx=(8, 0))
 
         list_inner = ttk.Frame(course_frame)
         list_inner.pack(fill='both', expand=True)
@@ -237,7 +241,9 @@ class GrabUI:
                 text=c['name'],
                 values=(
                     '☑' if is_sel else '☐',
-                    c['sn'], c['assign'], c['remaining'], c['capacity']
+                    c['sn'], c['assign'],
+                    '-' if c['remaining'] < 0 else c['remaining'],
+                    c['capacity']
                 ),
                 iid=str(i),
                 tags=('sel_row',) if is_sel else ()
@@ -391,8 +397,52 @@ class GrabUI:
         self.selected.clear()
         self._apply_filter()
         self.fetch_status_var.set(
-            f'✓ 已拉取 {len(courses)} 个教学班（点击「选」列勾选要抢的课程）'
+            f'✓ 已拉取 {len(courses)} 个教学班（余量显示「-」，勾选后点「刷新余量」查实时）'
         )
+
+    def refresh_remaining(self):
+        cookie = self._get_cookie()
+        if not cookie:
+            messagebox.showwarning('提示', '请填写 Cookie')
+            return
+        courses = [c for c in self.all_courses if self._key(c) in self.selected]
+        if not courses:
+            messagebox.showwarning('提示', '请先勾选课程')
+            return
+        self.fetch_btn.config(state='disabled')
+        self.fetch_status_var.set('正在查询实时余量...')
+        self.fetch_thread = threading.Thread(
+            target=self._run_refresh_remaining, args=(cookie, courses), daemon=True
+        )
+        self.fetch_thread.start()
+
+    def _run_refresh_remaining(self, cookie, courses):
+        try:
+            core = GrabCore(
+                cookie, log_func=self.log,
+                alert_func=self._alert_cookie_expired
+            )
+            r = core._start_select()
+            if r['status'] != 'success':
+                msg = f'选课未开放：{r["message"]}'
+                self.root.after(0, lambda: self._on_refresh_remaining(False, msg))
+                return
+            core.lubn = r['lubn']
+            core.select_type = r['type']
+            core._extract_apis_from_page(core.lubn, core.select_type)
+            if not core.cstask_id:
+                self.root.after(0, lambda: self._on_refresh_remaining(False, '未获取到选课任务ID'))
+                return
+            ok = core._refresh_course_data(courses)
+            msg = '实时余量已更新' if ok else '查询失败'
+            self.root.after(0, lambda: self._on_refresh_remaining(ok, msg))
+        except Exception as e:
+            self.root.after(0, lambda: self._on_refresh_remaining(False, f'异常: {e}'))
+
+    def _on_refresh_remaining(self, ok, msg):
+        self.fetch_btn.config(state='normal')
+        self.fetch_status_var.set(('✓ ' if ok else '✗ ') + msg)
+        self._apply_filter()
 
     def _quick_time(self, minutes):
         t = datetime.now() + timedelta(minutes=minutes)
@@ -476,7 +526,7 @@ class GrabUI:
             for i, cd in enumerate(self.course_data):
                 if i < len(items):
                     vals = list(self.course_tree.item(items[i], 'values'))
-                    vals[3] = cd['remaining']
+                    vals[3] = '-' if cd['remaining'] < 0 else cd['remaining']
                     vals[4] = cd['capacity']
                     self.course_tree.item(items[i], values=vals)
         self.root.after(0, do_update)
