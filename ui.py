@@ -32,6 +32,9 @@ class GrabUI:
         self.grab_thread = None
         self.verify_thread = None
         self.fetch_thread = None
+        self.refresh_core = None
+        self._refresh_running = False
+        self._auto_refresh_started = False
         self.all_courses = []
         self.course_data = []
         self.selected = set()
@@ -381,24 +384,75 @@ class GrabUI:
                 alert_func=self._alert_cookie_expired
             )
             ok, result = core.load_all_courses()
-            if ok:
-                self.root.after(0, lambda: self._on_fetch_done(True, result, ''))
-            else:
-                self.root.after(0, lambda: self._on_fetch_done(False, None, result))
-        except Exception as e:
-            self.root.after(0, lambda: self._on_fetch_done(False, None, f'异常: {e}'))
+            if not ok:
+                self.root.after(0, lambda: self._on_fetch_done(False, None, result, None))
+                return
+            self.root.after(0, lambda: self.fetch_status_var.set(
+                f'已拉取 {len(result)} 个教学班，正在并发查询全部实时余量...'
+            ))
 
-    def _on_fetch_done(self, ok, courses, msg):
+            def on_progress(done, total):
+                if done % 5 == 0 or done == total:
+                    self.root.after(0, lambda d=done, t=total: self.fetch_status_var.set(
+                        f'正在查询实时余量 {d}/{t} 个课程号...'
+                    ))
+
+            core.batch_query_courses(result, max_workers=5, progress=on_progress)
+            self.root.after(0, lambda: self._on_fetch_done(True, result, '', core))
+        except Exception as e:
+            self.root.after(0, lambda: self._on_fetch_done(False, None, f'异常: {e}', None))
+
+    def _on_fetch_done(self, ok, courses, msg, core=None):
         self.fetch_btn.config(state='normal')
         if not ok:
             self.fetch_status_var.set(f'✗ {msg}')
             return
         self.all_courses = courses
         self.selected.clear()
+        self.refresh_core = core
         self._apply_filter()
         self.fetch_status_var.set(
-            f'✓ 已拉取 {len(courses)} 个教学班（余量显示「-」，勾选后点「刷新余量」查实时）'
+            f'✓ 已拉取 {len(courses)} 个教学班，实时余量已更新（勾选课程每秒自动刷新）'
         )
+        self._start_auto_refresh()
+
+    def _start_auto_refresh(self):
+        if not self._auto_refresh_started:
+            self._auto_refresh_started = True
+            self.root.after(1000, self._auto_refresh_tick)
+
+    def _auto_refresh_tick(self):
+        try:
+            if (self.refresh_core and self.selected and not self._refresh_running
+                    and not (self.grab_thread and self.grab_thread.is_alive())):
+                courses = [c for c in self.all_courses if self._key(c) in self.selected]
+                if courses:
+                    self._refresh_running = True
+                    threading.Thread(
+                        target=self._bg_auto_refresh, args=(courses,), daemon=True
+                    ).start()
+        except Exception:
+            pass
+        self.root.after(1000, self._auto_refresh_tick)
+
+    def _bg_auto_refresh(self, courses):
+        try:
+            if self.refresh_core:
+                self.refresh_core._refresh_course_data(courses, quiet=True)
+        except Exception:
+            pass
+        finally:
+            self._refresh_running = False
+            self.root.after(0, self._refresh_display_values)
+
+    def _refresh_display_values(self):
+        items = self.course_tree.get_children()
+        for i, cd in enumerate(self.course_data):
+            if i < len(items):
+                vals = list(self.course_tree.item(items[i], 'values'))
+                vals[3] = '-' if cd['remaining'] < 0 else cd['remaining']
+                vals[4] = cd['capacity']
+                self.course_tree.item(items[i], values=vals)
 
     def refresh_remaining(self):
         cookie = self._get_cookie()

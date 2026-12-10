@@ -237,15 +237,99 @@ class GrabCore:
         except Exception:
             return []
 
-    def _refresh_course_data(self, courses, max_query=20):
-        """用SearchCourse接口刷新课程实时数据（剩余量/容量/dcId/courseId）
-        max_query: 单次最多查询的课程数，防止全量课程时请求过密
+    @staticmethod
+    def _apply_course_item(c, item):
+        """把 SearchCourse 返回的单条数据应用到课程对象，成功返回 True"""
+        if str(item.get('sn', '')) != c['sn']:
+            return False
+        try:
+            cap = int(item.get('capacity', 0) or 0)
+            sel = int(item.get('remaining', 0) or 0)
+        except (ValueError, TypeError):
+            return False
+        c['capacity'] = cap
+        c['selected'] = sel
+        c['remaining'] = max(cap - sel, 0)
+        if item.get('dcId'):
+            c['dcid'] = str(item['dcId'])
+        if item.get('courseId'):
+            c['course_id'] = str(item['courseId'])
+        return True
+
+    def _query_one(self, course_number):
+        """线程内查询一个课程号的实时数据（独立Session保证线程安全）"""
+        cookie = self.session.headers.get('Cookie', '')
+        ua = self.session.headers.get('User-Agent', '')
+        url = self.base_url + '/Student/CourseSelection/CourseSelectionHandler.ashx?action=SearchCourse'
+        headers = {'X-Requested-With': 'XMLHttpRequest'}
+        if self.select_page_path:
+            headers['Referer'] = self.base_url + self.select_page_path
+        s = requests.Session()
+        s.headers.update({'Cookie': cookie, 'User-Agent': ua})
+        try:
+            resp = s.post(url, data={
+                'type': '1', 'content': course_number, 'cstaskId': self.cstask_id
+            }, headers=headers, timeout=5)
+            resp.encoding = 'utf-8'
+            text = resp.text.strip().lstrip('\ufeff')
+            if text in ('logintimeout', 'nopermission', '9', '8', '7', '6', '-1'):
+                return []
+            data = json.loads(text)
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
+        finally:
+            s.close()
+
+    def batch_query_courses(self, courses, max_workers=5, progress=None):
+        """并发查询全部课程的实时余量（同一课程号只查一次），返回成功数"""
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        if not self.cstask_id:
+            return 0
+        groups = {}
+        for c in courses:
+            num = c.get('course_number', '')
+            if num:
+                groups.setdefault(num, []).append(c)
+        if not groups:
+            return 0
+        updated = 0
+        total = len(groups)
+        done = 0
+        with ThreadPoolExecutor(max_workers=max_workers) as ex:
+            futures = {
+                ex.submit(self._query_one, num): (num, items)
+                for num, items in groups.items()
+            }
+            for f in as_completed(futures):
+                num, items = futures[f]
+                done += 1
+                try:
+                    results = f.result()
+                except Exception:
+                    results = []
+                result_map = {str(r.get('sn', '')): r for r in results}
+                for c in items:
+                    item = result_map.get(c['sn'])
+                    if item and self._apply_course_item(c, item):
+                        updated += 1
+                if progress:
+                    try:
+                        progress(done, total)
+                    except Exception:
+                        pass
+        self.log(f'  批量余量查询: {updated}/{len(courses)} 个成功（{total} 个课程号）')
+        return updated
+
+    def _refresh_course_data(self, courses, max_query=None, quiet=False):
+        """用SearchCourse接口刷新课程实时数据
+        max_query=None 查询全部；指定数字只查前N个；quiet=True 不输出日志
         """
         if not self.cstask_id:
             return False
+        targets = courses if max_query is None else courses[:max_query]
         cache = {}
         updated = 0
-        targets = courses[:max_query]
         for c in targets:
             num = c.get('course_number', '')
             if not num:
@@ -253,27 +337,14 @@ class GrabCore:
             if num not in cache:
                 cache[num] = self.search_course(num, '1')
             for item in cache[num]:
-                if str(item.get('sn', '')) != c['sn']:
-                    continue
-                try:
-                    cap = int(item.get('capacity', 0) or 0)
-                    sel = int(item.get('remaining', 0) or 0)
-                except (ValueError, TypeError):
+                if self._apply_course_item(c, item):
+                    updated += 1
                     break
-                c['capacity'] = cap
-                c['selected'] = sel
-                c['remaining'] = max(cap - sel, 0)
-                if item.get('dcId'):
-                    c['dcid'] = str(item['dcId'])
-                if item.get('courseId'):
-                    c['course_id'] = str(item['courseId'])
-                updated += 1
-                break
-        if updated:
-            extra = f'（仅前{max_query}门）' if len(courses) > max_query else ''
-            self.log(f'  实时余量刷新: {updated}/{len(targets)} 个成功{extra}')
-        else:
-            self.log(f'  ⚠ 实时余量刷新失败: 0/{len(targets)}')
+        if not quiet:
+            if updated:
+                self.log(f'  实时余量刷新: {updated}/{len(targets)} 个成功')
+            else:
+                self.log(f'  ⚠ 实时余量刷新失败: 0/{len(targets)}')
         return updated > 0
 
     def load_all_courses(self):
