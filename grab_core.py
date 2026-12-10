@@ -3,6 +3,7 @@ import time
 import random
 import re
 import json
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
@@ -346,6 +347,37 @@ class GrabCore:
             else:
                 self.log(f'  ⚠ 实时余量刷新失败: 0/{len(targets)}')
         return updated > 0
+
+    def get_announcement_time(self):
+        """从选课公告页面解析开放时间，返回 datetime 或 None"""
+        try:
+            resp = self.session.get(
+                self.base_url + '/Student/CourseSelection/CourseSelectionRedirectPage.aspx',
+                timeout=5, allow_redirects=True
+            )
+            if 'Login' in resp.url or 'BlankPage' in resp.url:
+                return None
+            resp.encoding = 'utf-8'
+            text = urllib.parse.unquote(resp.text)
+            plain = re.sub(r'<[^>]+>', ' ', text)
+            plain = re.sub(r'\s+', ' ', plain)
+            patterns = [
+                r'选课时间[：:]\s*(\d{1,2})月(\d{1,2})日\s*(\d{1,2})[：:](\d{2})',
+                r'正选时间[：:]\s*(\d{1,2})月(\d{1,2})日\s*(\d{1,2})[：:](\d{2})',
+                r'选课开始[：:]\s*(\d{1,2})月(\d{1,2})日\s*(\d{1,2})[：:](\d{2})',
+            ]
+            for pat in patterns:
+                m = re.search(pat, plain)
+                if m:
+                    month, day, hour, minute = map(int, m.groups())
+                    now = datetime.now()
+                    year = now.year
+                    if month < now.month - 6:
+                        year += 1
+                    return datetime(year, month, day, hour, minute)
+        except Exception:
+            pass
+        return None
 
     def load_all_courses(self):
         """从教务系统拉取当前选课任务的全部课程"""

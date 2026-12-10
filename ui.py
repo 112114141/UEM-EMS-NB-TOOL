@@ -157,28 +157,29 @@ class GrabUI:
         ttk.Label(time_frame, text='开放时间:').grid(
             row=0, column=0, sticky='w', pady=2
         )
-        self.date_entry = ttk.Entry(time_frame, width=13)
-        self.date_entry.grid(row=0, column=1, sticky='w', pady=2)
-        ttk.Label(time_frame, text='日期').grid(
-            row=0, column=2, sticky='w', padx=(2, 10)
-        )
-        self.time_entry = ttk.Entry(time_frame, width=10)
-        self.time_entry.grid(row=0, column=3, sticky='w', pady=2)
-        ttk.Label(time_frame, text='时间').grid(
-            row=0, column=4, sticky='w', padx=(2, 14)
-        )
+        self.time_input = ttk.Entry(time_frame, width=24)
+        self.time_input.grid(row=0, column=1, columnspan=2, sticky='w', pady=2)
+        self.time_input.bind('<FocusOut>', lambda e: self._normalize_time_input())
 
         ttk.Button(time_frame, text='1分钟后', width=8,
-                   command=lambda: self._quick_time(1)).grid(row=0, column=5, padx=2)
+                   command=lambda: self._quick_time(1)).grid(row=0, column=3, padx=2)
         ttk.Button(time_frame, text='5分钟后', width=8,
-                   command=lambda: self._quick_time(5)).grid(row=0, column=6, padx=2)
+                   command=lambda: self._quick_time(5)).grid(row=0, column=4, padx=2)
+        ttk.Button(time_frame, text='清空', width=6,
+                   command=self._clear_time).grid(row=0, column=5, padx=2)
+
+        ttk.Label(
+            time_frame,
+            text='支持粘贴：2026-12-05 07:00:00 / 2026-12-05 07:00 / 07:00（今天）',
+            font=_font(8), foreground='gray'
+        ).grid(row=1, column=1, columnspan=5, sticky='w')
 
         ttk.Label(time_frame, text='提前量(秒):').grid(
-            row=1, column=0, sticky='w', pady=(6, 2)
+            row=2, column=0, sticky='w', pady=(6, 2)
         )
         self.advance_entry = ttk.Entry(time_frame, width=8)
         self.advance_entry.insert(0, '10')
-        self.advance_entry.grid(row=1, column=1, sticky='w', pady=(6, 2))
+        self.advance_entry.grid(row=2, column=1, sticky='w', pady=(6, 2))
 
         ctrl_frame = ttk.Frame(self.root)
         ctrl_frame.pack(fill='x', padx=12, pady=6)
@@ -387,6 +388,14 @@ class GrabUI:
             if not ok:
                 self.root.after(0, lambda: self._on_fetch_done(False, None, result, None))
                 return
+
+            announce_time = core.get_announcement_time()
+            if announce_time:
+                self.root.after(0, lambda t=announce_time: self._set_time_input(t))
+                self.root.after(0, lambda: self.fetch_status_var.set(
+                    f'已自动填入公告开放时间 {announce_time.strftime("%Y-%m-%d %H:%M")}'
+                ))
+
             self.root.after(0, lambda: self.fetch_status_var.set(
                 f'已拉取 {len(result)} 个教学班，正在并发查询全部实时余量...'
             ))
@@ -500,10 +509,44 @@ class GrabUI:
 
     def _quick_time(self, minutes):
         t = datetime.now() + timedelta(minutes=minutes)
-        self.date_entry.delete(0, 'end')
-        self.date_entry.insert(0, t.strftime('%Y-%m-%d'))
-        self.time_entry.delete(0, 'end')
-        self.time_entry.insert(0, t.strftime('%H:%M:%S'))
+        self._set_time_input(t)
+
+    def _set_time_input(self, t):
+        self.time_input.delete(0, 'end')
+        self.time_input.insert(0, t.strftime('%Y-%m-%d %H:%M:%S'))
+
+    def _clear_time(self):
+        self.time_input.delete(0, 'end')
+
+    def _parse_time_input(self, text):
+        text = text.strip().replace('/', '-').replace('：', ':')
+        if not text:
+            return None
+        now = datetime.now()
+        for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d'):
+            try:
+                return datetime.strptime(text, fmt)
+            except ValueError:
+                pass
+        for fmt in ('%H:%M:%S', '%H:%M'):
+            try:
+                t = datetime.strptime(text, fmt)
+                return now.replace(hour=t.hour, minute=t.minute,
+                                   second=t.second, microsecond=0)
+            except ValueError:
+                pass
+        for fmt in ('%m-%d %H:%M:%S', '%m-%d %H:%M'):
+            try:
+                t = datetime.strptime(text, fmt)
+                return t.replace(year=now.year)
+            except ValueError:
+                pass
+        return None
+
+    def _normalize_time_input(self):
+        t = self._parse_time_input(self.time_input.get())
+        if t:
+            self._set_time_input(t)
 
     def start_grab(self):
         cookie = self._get_cookie()
@@ -511,24 +554,17 @@ class GrabUI:
             messagebox.showwarning('提示', '请填写 Cookie')
             return
 
-        date_str = self.date_entry.get().strip()
-        time_str = self.time_entry.get().strip()
-        if not date_str or not time_str:
+        time_text = self.time_input.get().strip()
+        if not time_text:
             messagebox.showwarning(
-                '提示', '请填写开放日期和时间\n日期格式：2026-12-05\n时间格式：07:00:00 或 07:00\n可用「1分钟后」快捷设置'
+                '提示', '请填写开放时间\n支持格式：2026-12-05 07:00:00 或 07:00（今天）\n也可点「1分钟后」「5分钟后」快捷设置'
             )
             return
 
-        open_time = None
-        for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'):
-            try:
-                open_time = datetime.strptime(f'{date_str} {time_str}', fmt)
-                break
-            except ValueError:
-                continue
+        open_time = self._parse_time_input(time_text)
         if open_time is None:
             messagebox.showwarning(
-                '提示', '时间格式错误\n日期格式：2026-12-05\n时间格式：07:00:00 或 07:00'
+                '提示', '时间格式错误\n支持格式：2026-12-05 07:00:00 / 2026-12-05 07:00 / 07:00（今天）'
             )
             return
 
