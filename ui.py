@@ -281,6 +281,22 @@ class GrabUI:
         ttk.Label(ctrl_frame, textvariable=self.status_var,
                   font=_font(10, bold=True)).pack(side='right')
 
+        # 底部水印（先 pack 到底部，避免被日志区挤出可视区域）
+        watermark_frame = tk.Frame(self.root)
+        watermark_frame.pack(side='bottom', fill='x', pady=(0, 4))
+        watermark_inner = tk.Frame(watermark_frame)
+        watermark_inner.pack(side='right', padx=12)
+        tk.Label(watermark_inner, text='made by ',
+                 font=_font(8), fg='gray').pack(side='left')
+        link_label = tk.Label(watermark_inner, text='112114141',
+                 font=_font(8, underline=True), fg='blue',
+                 cursor='hand2')
+        link_label.pack(side='left')
+        link_label.bind('<Button-1>',
+            lambda e: webbrowser.open('https://github.com/112114141'))
+        tk.Label(watermark_inner, text='[左晟宇] with ❤️',
+                 font=_font(8), fg='gray').pack(side='left')
+
         log_header = ttk.Frame(self.root)
         log_header.pack(fill='x', padx=12)
         ttk.Label(log_header, text='日志', font=_font(9, bold=True)).pack(side='left')
@@ -296,19 +312,6 @@ class GrabUI:
         self.log_text.tag_config('error', foreground='#E74C3C')
         self.log_text.tag_config('warning', foreground='#E67E22')
         self.log_text.tag_config('info', foreground='#2980B9')
-
-        watermark_frame = tk.Frame(self.root)
-        watermark_frame.pack(side='right', padx=12, pady=(0, 4))
-        tk.Label(watermark_frame, text='made by ',
-                 font=_font(8), fg='gray').pack(side='left')
-        link_label = tk.Label(watermark_frame, text='112114141',
-                 font=_font(8, underline=True), fg='blue',
-                 cursor='hand2')
-        link_label.pack(side='left')
-        link_label.bind('<Button-1>',
-            lambda e: webbrowser.open('https://github.com/112114141'))
-        tk.Label(watermark_frame, text='[左晟宇] with ❤️',
-                 font=_font(8), fg='gray').pack(side='left')
 
     @staticmethod
     def _key(c):
