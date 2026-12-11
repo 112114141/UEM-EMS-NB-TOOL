@@ -73,7 +73,11 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 📝 更新记录 | Changelog
 
-### v3.1（当前 / Current）
+### v3.2（当前 / Current）
+
+- **水印修复**：底部水印（made by 112114141[左晟宇] with ❤️，可点击跳转 GitHub）改为固定窗口底部，不再被日志区挤出可视区域 / **Watermark fix**: the bottom watermark (made by 112114141 with ❤️, clickable to GitHub) is now pinned to the window bottom and no longer pushed out of view by the log area
+
+### v3.1
 
 - **取消勾选课程每秒自动刷新**：只在拉取课程时流式查询一次余量；开抢时立即停止刷新，抢到后再更新已选课程 / **Removed per-second auto-refresh**: capacity is queried once during fetch; refresh stops immediately when the rush starts and selected courses are refreshed again after winning
 - **抢到提醒**：抢到课后播放提示音（Windows 蜂鸣）/ **Success alert**: plays a sound when a course is secured
