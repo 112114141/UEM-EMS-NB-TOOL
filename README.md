@@ -24,7 +24,7 @@ A small tool to help you grab courses. At the moment registration opens, it fire
 - 📊 **实时余量 / Live capacity**: 课程列表**先显示**，余量后台 5 线程并发查询并**流式填充**（拉一个更新一个，不阻塞使用）；勾选课程每秒自动刷新 / Course list shows instantly, remaining counts stream in from a 5-thread background query (updated one by one, non-blocking); selected courses auto-refresh every second
 - ⚡ **秒抢 / Rush grab**: 轮询提交所有勾选课程，每 3 秒输出实际速率（次/秒），30 秒未中自动结束 / Round-robin submission for all selected courses, actual rate (req/s) logged every 3s, auto-stops after 30s
 - 🔧 **-555自动减速 / -555 auto-throttle**: 触发操作过快时延迟自动翻倍，连续10轮无-555自动恢复 / Auto-doubles delay on rate limit, recovers after 10 clean rounds
-- 🔑 **Cookie验证 / Cookie validation**: 一键验证Cookie是否有效，抢课中途过期弹窗提醒 / One-click Cookie validity check, popup alert if it expires mid-rush
+- 🔑 **Cookie验证 / Cookie validation**: 一键验证Cookie是否有效，验证成功后右上角显示「你好，XXX同学」；抢课中途过期弹窗提醒 / One-click Cookie validity check, shows "Hello, XXX" in the top-right corner after success; popup alert if it expires mid-rush
 - 🕐 **时间校准 / Time calibration**: 自动从服务器校准时间，电脑时间不准也不怕 / Auto-calibrates from server time, no worries if your clock is off
 - ⏰ **智能时间 / Smart time**: 日期默认今天；时/分/秒用**循环滚轮**（上下箭头或鼠标滚轮，59→0→1 循环）；拉取课程时自动解析公告时间填入；保留「1分钟后」「5分钟后」「清空」/ Date defaults to today; hour/minute/second use **circular pickers** (arrows or mouse wheel, 59→0→1 wraps); auto-fills open time from the announcement on fetch; keeps "1 min" / "5 min" / "Clear" buttons
 - 📝 **日志颜色区分 / Color-coded logs**: 成功绿色、失败红色、警告橙色、信息蓝色 / Green=success, red=failure, orange=warning, blue=info
@@ -71,7 +71,11 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 📝 更新记录 | Changelog
 
-### v2.7（当前 / Current）
+### v2.8（当前 / Current）
+
+- **验证Cookie后显示学生姓名**：验证成功后右上角显示「你好，XXX同学」（通过 IndexMenuHandler 的 Data.userName 获取）；验证失败自动清空 / **Shows student name after Cookie verification**: displays "Hello, XXX" in the top-right corner after successful verification (from IndexMenuHandler Data.userName); clears on failure
+
+### v2.7
 
 - **默认全屏**：启动即最大化显示（失败时按屏幕比例居中兜底）/ **Fullscreen by default**: starts maximized (falls back to screen-ratio centering if unavailable)
 - **修正滚轮方向**：时/分/秒滚轮改为向上滚动数值 +1、向下滚动数值 -1（符合时间前进直觉）/ **Fixed wheel direction**: scrolling up now increments hour/minute/second, scrolling down decrements (matches time-forward intuition)

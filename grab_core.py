@@ -65,6 +65,21 @@ class GrabCore:
         except Exception:
             return False
 
+    def get_student_name(self):
+        """获取当前登录学生姓名（IndexMenuHandler 返回 Data.userName）"""
+        try:
+            resp = self.session.post(
+                self.base_url + '/IndexMenuHandler.ashx?method=BuildMenu&rondom='
+                + str(random.random()),
+                data={'pid': 0}, timeout=5
+            )
+            resp.encoding = 'utf-8'
+            data = resp.json()
+            name = (data.get('Data') or {}).get('userName') or ''
+            return name.strip()
+        except Exception:
+            return ''
+
     def _start_select(self):
         url = self.base_url + '/Student/CourseSelection/CourseSelectionHandler.ashx?action=startSelect'
         try:

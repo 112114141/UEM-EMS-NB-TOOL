@@ -107,10 +107,16 @@ class GrabUI:
         self.root.geometry(f'{w}x{h}+{x}+{y}')
 
     def _build_ui(self):
+        title_frame = tk.Frame(self.root)
+        title_frame.pack(fill='x', pady=(10, 6))
+        self.user_label = tk.Label(
+            title_frame, text='', font=_font(11, bold=True), fg='#2980B9'
+        )
+        self.user_label.pack(side='right', padx=16)
         tk.Label(
-            self.root, text='应急管理大学教务管理系统抢课工具',
+            title_frame, text='应急管理大学教务管理系统抢课工具',
             font=_font(16, bold=True)
-        ).pack(pady=(10, 6))
+        ).pack(expand=True)
 
         info_frame = ttk.LabelFrame(self.root, text='选课信息', padding=10)
         info_frame.pack(fill='x', padx=12, pady=4)
@@ -425,15 +431,20 @@ class GrabUI:
             core = GrabCore(cookie)
             ok = core.check_cookie()
             if ok:
-                self.root.after(0, lambda: self._on_verify_done(True, '✓ 有效'))
+                name = core.get_student_name()
+                self.root.after(0, lambda: self._on_verify_done(True, '✓ 有效', name))
             else:
-                self.root.after(0, lambda: self._on_verify_done(False, '✗ 已过期'))
+                self.root.after(0, lambda: self._on_verify_done(False, '✗ 已过期', ''))
         except Exception as e:
-            self.root.after(0, lambda: self._on_verify_done(False, f'✗ 错误: {e}'))
+            self.root.after(0, lambda: self._on_verify_done(False, f'✗ 错误: {e}', ''))
 
-    def _on_verify_done(self, ok, msg):
+    def _on_verify_done(self, ok, msg, name=''):
         self.verify_btn.config(state='normal')
         self.verify_var.set(msg)
+        if ok and name:
+            self.user_label.config(text=f'你好，{name}')
+        elif not ok:
+            self.user_label.config(text='')
 
     def fetch_courses(self):
         cookie = self._get_cookie()
