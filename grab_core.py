@@ -196,39 +196,6 @@ class GrabCore:
         return self.base_url + '/' + url
 
 
-    def find_all_courses(self, keyword='', class_name='', refresh=False):
-        if refresh:
-            self._refresh_page_html()
-        elif not self.page_html:
-            if not self.lubn:
-                return []
-            self._extract_apis_from_page(self.lubn, self.select_type or '4')
-        if not self.page_html:
-            return []
-        return self._parse_courses_from_html(self.page_html, keyword, class_name)
-
-    def _refresh_page_html(self):
-        if not self.lubn:
-            return False
-        page_path = self.select_page_path
-        if not page_path:
-            if self.select_type == '1':
-                page_path = f'/CourseSelectHtml/{self.lubn}/all.html'
-            else:
-                page_path = f'/CourseSelectHtml/{self.lubn}/all_FormalSelecting.html'
-        try:
-            resp = self.session.get(self.base_url + page_path, timeout=5)
-            if resp.status_code != 200 or 'Login.aspx' in resp.url:
-                return False
-            resp.encoding = 'utf-8'
-            self.page_html = resp.text
-            m = re.search(r'id="cstaskId"[^>]*value="(\d+)"', resp.text)
-            if m:
-                self.cstask_id = m.group(1)
-            return True
-        except Exception:
-            return False
-
     def search_course(self, keyword, search_type='1'):
         """通过SearchCourse接口查询课程实时数据
         search_type: 1=课程号, 2=课程名, 3=教师名
@@ -435,7 +402,7 @@ class GrabCore:
 
     def _parse_courses_from_html(self, html, keyword='', class_name=''):
         courses = []
-        trs = re.findall(r'<tr class="item"[^>]*>.*?</tr>', html, re.S)
+        trs = re.findall(r"<tr class=['\"]item['\"][^>]*>.*?</tr>", html, re.S)
         for tr in trs:
             tds = re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)
             if len(tds) < 7:
@@ -728,7 +695,7 @@ class GrabCore:
                 delay = max(delay * 0.8, 0.1)
 
             if round_count % 30 == 0 and self.cstask_id:
-                if self._refresh_course_data(self.courses):
+                if self._refresh_course_data(self.courses, max_query=20):
                     self._update(self.courses)
                     remain_info = [
                         f'{c["name"]}班{c["sn"]}:{c["remaining"]}/{c["capacity"]}'

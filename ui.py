@@ -84,6 +84,8 @@ class GrabUI:
         self.refresh_core = None
         self._refresh_running = False
         self._auto_refresh_started = False
+        self._refresh_fail_count = 0
+        self._search_after_id = None
         self.all_courses = []
         self.course_data = []
         self.selected = set()
@@ -164,7 +166,7 @@ class GrabUI:
         ttk.Label(action_frame, text='搜索:').pack(side='left', padx=(16, 2))
         self.search_entry = ttk.Entry(action_frame, width=16)
         self.search_entry.pack(side='left')
-        self.search_entry.bind('<KeyRelease>', lambda e: self._apply_filter())
+        self.search_entry.bind('<KeyRelease>', self._on_search_key)
 
         self.fetch_status_var = tk.StringVar(value='填写 Cookie 后点「拉取课程」获取全部课程')
         ttk.Label(info_frame, textvariable=self.fetch_status_var,
@@ -310,7 +312,17 @@ class GrabUI:
     def _key(c):
         return (c['name'], c['sn'])
 
+    def _on_search_key(self, event):
+        """搜索框输入防抖：300ms 内只触发一次过滤"""
+        if self._search_after_id:
+            try:
+                self.root.after_cancel(self._search_after_id)
+            except Exception:
+                pass
+        self._search_after_id = self.root.after(300, self._apply_filter)
+
     def _apply_filter(self):
+        self._search_after_id = None
         kw = self.search_entry.get().strip()
         if kw:
             self.course_data = [
@@ -557,7 +569,15 @@ class GrabUI:
     def _bg_auto_refresh(self, courses):
         try:
             if self.refresh_core:
-                self.refresh_core._refresh_course_data(courses, quiet=True)
+                ok = self.refresh_core._refresh_course_data(courses, quiet=True)
+                if ok:
+                    self._refresh_fail_count = 0
+                else:
+                    self._refresh_fail_count += 1
+                    if self._refresh_fail_count == 3:
+                        self.root.after(0, lambda: self.fetch_status_var.set(
+                            '⚠ 余量自动刷新连续失败，Cookie 可能已过期'
+                        ))
         except Exception:
             pass
         finally:

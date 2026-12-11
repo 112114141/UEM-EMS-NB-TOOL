@@ -71,13 +71,17 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 📝 更新记录 | Changelog
 
-### v2.9（当前 / Current）
+### v3.0（当前 / Current）
+
+- **秒抢性能修复**：抢课中的余量刷新限制最多 20 门，防止全抢模式下每轮刷新全部课程阻塞秒抢 / **Rush performance fix**: mid-rush capacity refresh capped at 20 courses to prevent blocking the rush loop when all courses are targeted
+- **搜索防抖**：搜索框输入改为 300ms 防抖，连续输入不再卡顿 / **Search debounce**: search box uses a 300ms debounce, no more stutter while typing
+- **余量刷新失败提示**：自动刷新连续 3 次失败时状态栏提示「Cookie 可能已过期」/ **Refresh failure alert**: status bar warns "Cookie may have expired" after 3 consecutive auto-refresh failures
+- **健壮性**：课程表行解析兼容单引号和双引号 class / **Robustness**: course row parsing supports both single- and double-quoted class attributes
+- 清理未使用的旧方法，更新 workflow Release 模板 / Cleaned up unused legacy methods, updated the workflow Release template
+
+### v2.9
 
 - **全屏修复**：启动时立即铺满屏幕 + 窗口映射后延迟最大化（双保险，解决部分环境下 `state('zoomed')` 失效问题）；新增 **F11 切换真全屏** / **Fullscreen fix**: fills the screen immediately plus deferred maximize after window mapping (double safeguard for environments where `state('zoomed')` fails); **F11 toggles true fullscreen**
-
-### v2.8
-
-- **验证Cookie后显示学生姓名**：验证成功后右上角显示「你好，XXX同学」（通过 IndexMenuHandler 的 Data.userName 获取）；验证失败自动清空 / **Shows student name after Cookie verification**: displays "Hello, XXX" in the top-right corner after successful verification (from IndexMenuHandler Data.userName); clears on failure
 
 ### v2.7
 
