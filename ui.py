@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk, scrolledtext, messagebox
 from datetime import datetime, timedelta
 import threading
+import time
 import webbrowser
 import platform
 from grab_core import GrabCore
@@ -83,9 +84,10 @@ class GrabUI:
         self.fetch_thread = None
         self.refresh_core = None
         self._refresh_running = False
-        self._auto_refresh_started = False
+        self._stop_refresh = False
         self._refresh_fail_count = 0
         self._search_after_id = None
+        self.grab_success = False
         self.all_courses = []
         self.course_data = []
         self.selected = set()
@@ -500,6 +502,8 @@ class GrabUI:
             ))
 
             def on_progress(done, total, updated):
+                if self._stop_refresh:
+                    return
                 if updated:
                     self.root.after(0, lambda u=updated: self._update_rows(u))
                 if done % 10 == 0 or done == total:
@@ -509,7 +513,7 @@ class GrabUI:
 
             core.batch_query_courses(result, max_workers=5, progress=on_progress)
             self.root.after(0, lambda: self.fetch_status_var.set(
-                '✓ 余量查询完成，勾选课程每秒自动刷新'
+                '✓ 余量查询完成'
             ))
         except Exception as e:
             self.root.after(0, lambda: self._on_fetch_done(False, None, f'异常: {e}', None))
@@ -533,7 +537,7 @@ class GrabUI:
             self.fetch_status_var.set(
                 f'✓ 已拉取 {len(courses)} 个教学班，余量后台查询中...'
             )
-        self._start_auto_refresh()
+
 
     def _update_rows(self, courses):
         """只更新指定课程对应的表格行（流式余量更新用）"""
@@ -547,37 +551,22 @@ class GrabUI:
                 vals[4] = c['capacity']
                 self.course_tree.item(items[idx], values=vals)
 
-    def _start_auto_refresh(self):
-        if not self._auto_refresh_started:
-            self._auto_refresh_started = True
-            self.root.after(1000, self._auto_refresh_tick)
+    def _refresh_selected_once(self):
+        """抢到后刷新已选课程的余量（只执行一次）"""
+        if not self.selected or not self.refresh_core or self._refresh_running:
+            return
+        courses = [c for c in self.all_courses if self._key(c) in self.selected]
+        if not courses:
+            return
+        self._refresh_running = True
+        threading.Thread(
+            target=self._bg_refresh_once, args=(courses,), daemon=True
+        ).start()
 
-    def _auto_refresh_tick(self):
-        try:
-            if (self.refresh_core and self.selected and not self._refresh_running
-                    and not (self.grab_thread and self.grab_thread.is_alive())):
-                courses = [c for c in self.all_courses if self._key(c) in self.selected]
-                if courses:
-                    self._refresh_running = True
-                    threading.Thread(
-                        target=self._bg_auto_refresh, args=(courses,), daemon=True
-                    ).start()
-        except Exception:
-            pass
-        self.root.after(1000, self._auto_refresh_tick)
-
-    def _bg_auto_refresh(self, courses):
+    def _bg_refresh_once(self, courses):
         try:
             if self.refresh_core:
-                ok = self.refresh_core._refresh_course_data(courses, quiet=True)
-                if ok:
-                    self._refresh_fail_count = 0
-                else:
-                    self._refresh_fail_count += 1
-                    if self._refresh_fail_count == 3:
-                        self.root.after(0, lambda: self.fetch_status_var.set(
-                            '⚠ 余量自动刷新连续失败，Cookie 可能已过期'
-                        ))
+                self.refresh_core._refresh_course_data(courses, quiet=True)
         except Exception:
             pass
         finally:
@@ -699,6 +688,8 @@ class GrabUI:
                 return
 
         self.stop_flag = False
+        self.grab_success = False
+        self._stop_refresh = True
         self.start_btn.config(state='disabled')
         self.stop_btn.config(state='normal')
         self.status_var.set('初始化中...')
@@ -706,7 +697,8 @@ class GrabUI:
 
         self.core = GrabCore(
             cookie, log_func=self.log, update_func=self._update_courses,
-            alert_func=self._alert_cookie_expired
+            alert_func=self._alert_cookie_expired,
+            countdown_func=self._update_countdown
         )
         self.grab_thread = threading.Thread(
             target=self._run_grab,
@@ -739,8 +731,9 @@ class GrabUI:
 
     def _run_grab(self, open_time, advance, courses):
         try:
-            self.core.run(open_time, advance, courses,
-                          lambda: self.stop_flag)
+            self.grab_success = self.core.run(
+                open_time, advance, courses, lambda: self.stop_flag
+            )
         except Exception as e:
             self.log(f'✗ 程序异常: {e}')
         finally:
@@ -749,8 +742,31 @@ class GrabUI:
     def _on_finish(self):
         self.start_btn.config(state='normal')
         self.stop_btn.config(state='disabled')
+        self._stop_refresh = False
+        if self.grab_success:
+            self._play_success_sound()
+            self._refresh_selected_once()
         if self.status_var.get() not in ('已完成 ✅', '已停止'):
             self.status_var.set('待机')
+
+    def _play_success_sound(self):
+        def play():
+            try:
+                import winsound
+                for _ in range(3):
+                    winsound.Beep(1200, 200)
+                    time.sleep(0.12)
+            except Exception:
+                try:
+                    self.root.bell()
+                except Exception:
+                    pass
+        threading.Thread(target=play, daemon=True).start()
+
+    def _update_countdown(self, seconds):
+        def do_update():
+            self.status_var.set(f'倒计时 {int(seconds)} 秒')
+        self.root.after(0, do_update)
 
     def stop_grab(self):
         self.stop_flag = True

@@ -21,7 +21,9 @@ A small tool to help you grab courses. At the moment registration opens, it fire
 - 📋 **一键勾选 / One-click selection**: 课程列表单列「选」勾选，勾哪个抢哪个，可任意多选，绿色标记已选 / Single "Select" column, tick whatever you want to grab, multi-select supported, green highlight for selected rows
 - 📦 **自动拉取课程 / Auto-fetch courses**: 一键从教务系统实时拉取当前选课任务的全部课程，不用手动填班级，不依赖内置数据 / One-click fetch of all courses for the current selection task from the academic system — no class name, no built-in data
 - 🔍 **课程搜索 / Course search**: 课程太多？输入关键词快速过滤 / Too many courses? Filter quickly by keyword
-- 📊 **实时余量 / Live capacity**: 课程列表**先显示**，余量后台 5 线程并发查询并**流式填充**（拉一个更新一个，不阻塞使用）；勾选课程每秒自动刷新 / Course list shows instantly, remaining counts stream in from a 5-thread background query (updated one by one, non-blocking); selected courses auto-refresh every second
+- 📊 **实时余量 / Live capacity**: 课程列表**先显示**，余量后台 5 线程并发查询并**流式填充**（拉一个更新一个，不阻塞使用）；**开抢时自动停止刷新**，抢到后再更新已选课程 / Course list shows instantly, remaining counts stream in from a 5-thread background query (updated one by one, non-blocking); **refresh stops when the rush starts**, and selected courses are refreshed again after winning
+- 🔊 **抢到提醒 / Success alert**: 抢到课后播放提示音 / Plays a sound when a course is secured
+- ⏱️ **状态栏倒计时 / Countdown**: 状态栏实时显示距离开抢的秒数 / Status bar shows live countdown to the rush
 - ⚡ **秒抢 / Rush grab**: 轮询提交所有勾选课程，每 3 秒输出实际速率（次/秒），30 秒未中自动结束 / Round-robin submission for all selected courses, actual rate (req/s) logged every 3s, auto-stops after 30s
 - 🔧 **-555自动减速 / -555 auto-throttle**: 触发操作过快时延迟自动翻倍，连续10轮无-555自动恢复 / Auto-doubles delay on rate limit, recovers after 10 clean rounds
 - 🔑 **Cookie验证 / Cookie validation**: 一键验证Cookie是否有效，验证成功后右上角显示「你好，XXX同学」；抢课中途过期弹窗提醒 / One-click Cookie validity check, shows "Hello, XXX" in the top-right corner after success; popup alert if it expires mid-rush
@@ -71,7 +73,13 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 📝 更新记录 | Changelog
 
-### v3.0（当前 / Current）
+### v3.1（当前 / Current）
+
+- **取消勾选课程每秒自动刷新**：只在拉取课程时流式查询一次余量；开抢时立即停止刷新，抢到后再更新已选课程 / **Removed per-second auto-refresh**: capacity is queried once during fetch; refresh stops immediately when the rush starts and selected courses are refreshed again after winning
+- **抢到提醒**：抢到课后播放提示音（Windows 蜂鸣）/ **Success alert**: plays a sound when a course is secured
+- **状态栏倒计时**：抢课前状态栏实时显示距离开抢的秒数 / **Status-bar countdown**: live countdown to the rush shown in the status bar
+
+### v3.0
 
 - **秒抢性能修复**：抢课中的余量刷新限制最多 20 门，防止全抢模式下每轮刷新全部课程阻塞秒抢 / **Rush performance fix**: mid-rush capacity refresh capped at 20 courses to prevent blocking the rush loop when all courses are targeted
 - **搜索防抖**：搜索框输入改为 300ms 防抖，连续输入不再卡顿 / **Search debounce**: search box uses a 300ms debounce, no more stutter while typing

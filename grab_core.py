@@ -10,7 +10,8 @@ from email.utils import parsedate_to_datetime
 
 
 class GrabCore:
-    def __init__(self, cookie, base_url='https://jw.cidp.edu.cn', log_func=None, update_func=None, alert_func=None):
+    def __init__(self, cookie, base_url='https://jw.cidp.edu.cn', log_func=None,
+                 update_func=None, alert_func=None, countdown_func=None):
         self.base_url = base_url
         self.session = requests.Session()
         self.session.headers['Cookie'] = cookie.strip().replace('\n', '').replace('\r', '').replace('\t', '')
@@ -32,6 +33,7 @@ class GrabCore:
         self._log = log_func or print
         self._update = update_func or (lambda courses: None)
         self._alert = alert_func or (lambda msg: None)
+        self._countdown = countdown_func or (lambda seconds: None)
         self._cookie_alerted = False
 
     def log(self, msg):
@@ -563,13 +565,18 @@ class GrabCore:
         self.log(f'计划开始时间: {start_time.strftime("%Y-%m-%d %H:%M:%S")}（提前 {advance_seconds} 秒）')
 
         self.log('进入倒计时...')
+        last_logged = None
         while not stop_check():
             now = self.server_now()
             remaining = (start_time - now).total_seconds()
             if remaining <= 0:
                 break
+            self._countdown(remaining)
             if remaining > 10:
-                self.log(f'倒计时 {int(remaining)} 秒...')
+                current = int(remaining)
+                if last_logged is None or last_logged - current >= 5:
+                    self.log(f'倒计时 {current} 秒...')
+                    last_logged = current
                 self.calibrate_time()
                 time.sleep(5)
             elif remaining > 1:
