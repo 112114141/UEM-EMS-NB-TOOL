@@ -44,8 +44,8 @@ class CircularPicker(ttk.Frame):
 
         for w in (self, self.btn_up, self.lbl, self.btn_down):
             w.bind('<MouseWheel>', self._on_wheel)
-            w.bind('<Button-4>', lambda e: self._up())
-            w.bind('<Button-5>', lambda e: self._down())
+            w.bind('<Button-4>', lambda e: self._down())
+            w.bind('<Button-5>', lambda e: self._up())
 
     def _up(self):
         self.value = (self.value - 1) % (self.max_val + 1)
@@ -56,10 +56,11 @@ class CircularPicker(ttk.Frame):
         self.var.set(f'{self.value:02d}')
 
     def _on_wheel(self, event):
+        # 向上滚动 -> 数值+1；向下滚动 -> 数值-1
         if getattr(event, 'delta', 0) > 0:
-            self._up()
-        else:
             self._down()
+        else:
+            self._up()
 
     def get(self):
         return self.value
@@ -90,7 +91,13 @@ class GrabUI:
         self._center_window()
 
     def _center_window(self):
+        """默认最大化（全屏）；失败时按屏幕比例居中"""
         self.root.update_idletasks()
+        try:
+            self.root.state('zoomed')
+            return
+        except Exception:
+            pass
         screen_w = self.root.winfo_screenwidth()
         screen_h = self.root.winfo_screenheight()
         w = min(920, max(760, int(screen_w * 0.72)))

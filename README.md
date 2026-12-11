@@ -28,7 +28,7 @@ A small tool to help you grab courses. At the moment registration opens, it fire
 - 🕐 **时间校准 / Time calibration**: 自动从服务器校准时间，电脑时间不准也不怕 / Auto-calibrates from server time, no worries if your clock is off
 - ⏰ **智能时间 / Smart time**: 日期默认今天；时/分/秒用**循环滚轮**（上下箭头或鼠标滚轮，59→0→1 循环）；拉取课程时自动解析公告时间填入；保留「1分钟后」「5分钟后」「清空」/ Date defaults to today; hour/minute/second use **circular pickers** (arrows or mouse wheel, 59→0→1 wraps); auto-fills open time from the announcement on fetch; keeps "1 min" / "5 min" / "Clear" buttons
 - 📝 **日志颜色区分 / Color-coded logs**: 成功绿色、失败红色、警告橙色、信息蓝色 / Green=success, red=failure, orange=warning, blue=info
-- 🖥️ **自适应窗口 / Adaptive window**: 窗口按屏幕比例自动调整，支持自由缩放 / Auto-sized by screen ratio, freely resizable
+- 🖥️ **默认全屏 / Fullscreen by default**: 启动即最大化显示，支持自由缩放 / Starts maximized, freely resizable
 - 🖱️ **傻瓜式 UI / Idiot-proof UI**: 双击 exe 就能用，不装 Python，不装任何依赖 / Double-click the exe, no Python or dependencies needed
 
 ## 📖 使用说明 | Usage
@@ -71,7 +71,12 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 📝 更新记录 | Changelog
 
-### v2.6（当前 / Current）
+### v2.7（当前 / Current）
+
+- **默认全屏**：启动即最大化显示（失败时按屏幕比例居中兜底）/ **Fullscreen by default**: starts maximized (falls back to screen-ratio centering if unavailable)
+- **修正滚轮方向**：时/分/秒滚轮改为向上滚动数值 +1、向下滚动数值 -1（符合时间前进直觉）/ **Fixed wheel direction**: scrolling up now increments hour/minute/second, scrolling down decrements (matches time-forward intuition)
+
+### v2.6
 
 - 时间设置再升级：**年月日默认今天**；**时/分/秒改为循环滑动组件**（上下箭头或鼠标滚轮，59→0→1 循环）；拉取课程时仍自动解析公告时间填入；保留「1分钟后」「5分钟后」「清空」/ Time setting upgraded: **date defaults to today**; **hour/minute/second are now circular pickers** (arrows or mouse wheel, wraps 59→0→1); announcement time still auto-fills on fetch; "1 min" / "5 min" / "Clear" buttons kept
 - 拉取课程时**不再等待余量查询**：课程列表立即显示（余量显示「-」），不影响正常使用 / Course list no longer waits for capacity queries: it shows immediately with "-" for remaining counts
