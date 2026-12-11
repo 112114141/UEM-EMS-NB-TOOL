@@ -21,6 +21,54 @@ def _mono_font(size):
     return ('Menlo', size) if platform.system() == 'Darwin' else ('Consolas', size)
 
 
+class CircularPicker(ttk.Frame):
+    """循环滑动选择器：上下按钮/鼠标滚轮调节，数值循环（如 59->0->1）"""
+
+    def __init__(self, master, max_val, initial=0, label=''):
+        super().__init__(master)
+        self.max_val = max_val
+        self.value = int(initial) % (max_val + 1)
+        self.var = tk.StringVar(value=f'{self.value:02d}')
+
+        if label:
+            ttk.Label(self, text=label, font=_font(8), foreground='gray').pack(side='top')
+        self.btn_up = ttk.Button(self, text='▲', width=3, command=self._up)
+        self.btn_up.pack(side='top')
+        self.lbl = ttk.Label(
+            self, textvariable=self.var, font=_mono_font(14),
+            anchor='center', width=3, relief='sunken', padding=2
+        )
+        self.lbl.pack(side='top')
+        self.btn_down = ttk.Button(self, text='▼', width=3, command=self._down)
+        self.btn_down.pack(side='top')
+
+        for w in (self, self.btn_up, self.lbl, self.btn_down):
+            w.bind('<MouseWheel>', self._on_wheel)
+            w.bind('<Button-4>', lambda e: self._up())
+            w.bind('<Button-5>', lambda e: self._down())
+
+    def _up(self):
+        self.value = (self.value - 1) % (self.max_val + 1)
+        self.var.set(f'{self.value:02d}')
+
+    def _down(self):
+        self.value = (self.value + 1) % (self.max_val + 1)
+        self.var.set(f'{self.value:02d}')
+
+    def _on_wheel(self, event):
+        if getattr(event, 'delta', 0) > 0:
+            self._up()
+        else:
+            self._down()
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = int(value) % (self.max_val + 1)
+        self.var.set(f'{self.value:02d}')
+
+
 class GrabUI:
     def __init__(self):
         self.root = tk.Tk()
@@ -157,22 +205,36 @@ class GrabUI:
         ttk.Label(time_frame, text='开放时间:').grid(
             row=0, column=0, sticky='w', pady=2
         )
-        self.time_input = ttk.Entry(time_frame, width=24)
-        self.time_input.grid(row=0, column=1, columnspan=2, sticky='w', pady=2)
-        self.time_input.bind('<FocusOut>', lambda e: self._normalize_time_input())
+        self.date_entry = ttk.Entry(time_frame, width=12)
+        self.date_entry.insert(0, datetime.now().strftime('%Y-%m-%d'))
+        self.date_entry.grid(row=0, column=1, sticky='w', pady=2)
 
-        ttk.Button(time_frame, text='1分钟后', width=8,
-                   command=lambda: self._quick_time(1)).grid(row=0, column=3, padx=2)
-        ttk.Button(time_frame, text='5分钟后', width=8,
-                   command=lambda: self._quick_time(5)).grid(row=0, column=4, padx=2)
-        ttk.Button(time_frame, text='清空', width=6,
-                   command=self._clear_time).grid(row=0, column=5, padx=2)
+        pick_frame = ttk.Frame(time_frame)
+        pick_frame.grid(row=0, column=2, sticky='w', padx=(8, 0))
+        now = datetime.now()
+        self.hour_picker = CircularPicker(pick_frame, 23, initial=now.hour, label='时')
+        self.hour_picker.pack(side='left', padx=1)
+        ttk.Label(pick_frame, text=':', font=_mono_font(14)).pack(side='left', padx=1)
+        self.minute_picker = CircularPicker(pick_frame, 59, initial=now.minute, label='分')
+        self.minute_picker.pack(side='left', padx=1)
+        ttk.Label(pick_frame, text=':', font=_mono_font(14)).pack(side='left', padx=1)
+        self.second_picker = CircularPicker(pick_frame, 59, initial=now.second, label='秒')
+        self.second_picker.pack(side='left', padx=1)
+
+        btn_frame = ttk.Frame(time_frame)
+        btn_frame.grid(row=0, column=3, sticky='w', padx=(12, 0))
+        ttk.Button(btn_frame, text='1分钟后', width=8,
+                   command=lambda: self._quick_time(1)).pack(side='left', padx=2)
+        ttk.Button(btn_frame, text='5分钟后', width=8,
+                   command=lambda: self._quick_time(5)).pack(side='left', padx=2)
+        ttk.Button(btn_frame, text='清空', width=6,
+                   command=self._clear_time).pack(side='left', padx=2)
 
         ttk.Label(
             time_frame,
-            text='支持粘贴：2026-12-05 07:00:00 / 2026-12-05 07:00 / 07:00（今天）',
+            text='日期默认今天；时/分/秒用上下箭头或鼠标滚轮循环选择',
             font=_font(8), foreground='gray'
-        ).grid(row=1, column=1, columnspan=5, sticky='w')
+        ).grid(row=1, column=1, columnspan=3, sticky='w')
 
         ttk.Label(time_frame, text='提前量(秒):').grid(
             row=2, column=0, sticky='w', pady=(6, 2)
@@ -390,28 +452,30 @@ class GrabUI:
                 return
 
             announce_time = core.get_announcement_time()
-            if announce_time:
-                self.root.after(0, lambda t=announce_time: self._set_time_input(t))
-                self.root.after(0, lambda: self.fetch_status_var.set(
-                    f'已自动填入公告开放时间 {announce_time.strftime("%Y-%m-%d %H:%M")}'
-                ))
+            # 1. 课程列表立即显示（余量先显示"-"），不等待余量查询
+            self.root.after(0, lambda: self._on_fetch_done(True, result, '', core, announce_time))
 
+            # 2. 后台流式查询余量：拉一个更新一个
             self.root.after(0, lambda: self.fetch_status_var.set(
-                f'已拉取 {len(result)} 个教学班，正在并发查询全部实时余量...'
+                f'✓ 已显示 {len(result)} 个教学班，正在后台查询余量（拉一个更新一个）...'
             ))
 
-            def on_progress(done, total):
-                if done % 5 == 0 or done == total:
+            def on_progress(done, total, updated):
+                if updated:
+                    self.root.after(0, lambda u=updated: self._update_rows(u))
+                if done % 10 == 0 or done == total:
                     self.root.after(0, lambda d=done, t=total: self.fetch_status_var.set(
-                        f'正在查询实时余量 {d}/{t} 个课程号...'
+                        f'正在查询余量 {d}/{t} 个课程号...'
                     ))
 
             core.batch_query_courses(result, max_workers=5, progress=on_progress)
-            self.root.after(0, lambda: self._on_fetch_done(True, result, '', core))
+            self.root.after(0, lambda: self.fetch_status_var.set(
+                '✓ 余量查询完成，勾选课程每秒自动刷新'
+            ))
         except Exception as e:
             self.root.after(0, lambda: self._on_fetch_done(False, None, f'异常: {e}', None))
 
-    def _on_fetch_done(self, ok, courses, msg, core=None):
+    def _on_fetch_done(self, ok, courses, msg, core=None, announce_time=None):
         self.fetch_btn.config(state='normal')
         if not ok:
             self.fetch_status_var.set(f'✗ {msg}')
@@ -420,10 +484,29 @@ class GrabUI:
         self.selected.clear()
         self.refresh_core = core
         self._apply_filter()
-        self.fetch_status_var.set(
-            f'✓ 已拉取 {len(courses)} 个教学班，实时余量已更新（勾选课程每秒自动刷新）'
-        )
+        if announce_time:
+            self._set_time_input(announce_time)
+            self.fetch_status_var.set(
+                f'✓ 已拉取 {len(courses)} 个教学班，公告时间 '
+                f'{announce_time.strftime("%m-%d %H:%M")} 已填入，余量后台查询中...'
+            )
+        else:
+            self.fetch_status_var.set(
+                f'✓ 已拉取 {len(courses)} 个教学班，余量后台查询中...'
+            )
         self._start_auto_refresh()
+
+    def _update_rows(self, courses):
+        """只更新指定课程对应的表格行（流式余量更新用）"""
+        key_index = {self._key(c): i for i, c in enumerate(self.course_data)}
+        items = self.course_tree.get_children()
+        for c in courses:
+            idx = key_index.get(self._key(c))
+            if idx is not None and idx < len(items):
+                vals = list(self.course_tree.item(items[idx], 'values'))
+                vals[3] = '-' if c['remaining'] < 0 else c['remaining']
+                vals[4] = c['capacity']
+                self.course_tree.item(items[idx], values=vals)
 
     def _start_auto_refresh(self):
         if not self._auto_refresh_started:
@@ -512,41 +595,19 @@ class GrabUI:
         self._set_time_input(t)
 
     def _set_time_input(self, t):
-        self.time_input.delete(0, 'end')
-        self.time_input.insert(0, t.strftime('%Y-%m-%d %H:%M:%S'))
+        self.date_entry.delete(0, 'end')
+        self.date_entry.insert(0, t.strftime('%Y-%m-%d'))
+        self.hour_picker.set(t.hour)
+        self.minute_picker.set(t.minute)
+        self.second_picker.set(t.second)
 
     def _clear_time(self):
-        self.time_input.delete(0, 'end')
-
-    def _parse_time_input(self, text):
-        text = text.strip().replace('/', '-').replace('：', ':')
-        if not text:
-            return None
         now = datetime.now()
-        for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d'):
-            try:
-                return datetime.strptime(text, fmt)
-            except ValueError:
-                pass
-        for fmt in ('%H:%M:%S', '%H:%M'):
-            try:
-                t = datetime.strptime(text, fmt)
-                return now.replace(hour=t.hour, minute=t.minute,
-                                   second=t.second, microsecond=0)
-            except ValueError:
-                pass
-        for fmt in ('%m-%d %H:%M:%S', '%m-%d %H:%M'):
-            try:
-                t = datetime.strptime(text, fmt)
-                return t.replace(year=now.year)
-            except ValueError:
-                pass
-        return None
-
-    def _normalize_time_input(self):
-        t = self._parse_time_input(self.time_input.get())
-        if t:
-            self._set_time_input(t)
+        self.date_entry.delete(0, 'end')
+        self.date_entry.insert(0, now.strftime('%Y-%m-%d'))
+        self.hour_picker.set(0)
+        self.minute_picker.set(0)
+        self.second_picker.set(0)
 
     def start_grab(self):
         cookie = self._get_cookie()
@@ -554,19 +615,22 @@ class GrabUI:
             messagebox.showwarning('提示', '请填写 Cookie')
             return
 
-        time_text = self.time_input.get().strip()
-        if not time_text:
-            messagebox.showwarning(
-                '提示', '请填写开放时间\n支持格式：2026-12-05 07:00:00 或 07:00（今天）\n也可点「1分钟后」「5分钟后」快捷设置'
-            )
+        date_text = self.date_entry.get().strip().replace('/', '-')
+        if not date_text:
+            messagebox.showwarning('提示', '请填写开放日期（默认今天）')
+            return
+        try:
+            d = datetime.strptime(date_text, '%Y-%m-%d')
+        except ValueError:
+            messagebox.showwarning('提示', '日期格式错误，应为 2026-12-05')
             return
 
-        open_time = self._parse_time_input(time_text)
-        if open_time is None:
-            messagebox.showwarning(
-                '提示', '时间格式错误\n支持格式：2026-12-05 07:00:00 / 2026-12-05 07:00 / 07:00（今天）'
-            )
-            return
+        open_time = d.replace(
+            hour=self.hour_picker.get(),
+            minute=self.minute_picker.get(),
+            second=self.second_picker.get(),
+            microsecond=0
+        )
 
         if open_time < datetime.now():
             if not messagebox.askyesno('提示', '开放时间已过，将立即开始抢课，是否继续？'):

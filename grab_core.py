@@ -283,7 +283,10 @@ class GrabCore:
             s.close()
 
     def batch_query_courses(self, courses, max_workers=5, progress=None):
-        """并发查询全部课程的实时余量（同一课程号只查一次），返回成功数"""
+        """并发查询全部课程的实时余量（同一课程号只查一次），返回成功数
+        每完成一个课程号立即通过 progress(done, total, updated_courses) 回调，
+        便于调用方流式更新界面（拉一个更新一个）
+        """
         from concurrent.futures import ThreadPoolExecutor, as_completed
         if not self.cstask_id:
             return 0
@@ -310,13 +313,15 @@ class GrabCore:
                 except Exception:
                     results = []
                 result_map = {str(r.get('sn', '')): r for r in results}
+                updated_this = []
                 for c in items:
                     item = result_map.get(c['sn'])
                     if item and self._apply_course_item(c, item):
                         updated += 1
+                        updated_this.append(c)
                 if progress:
                     try:
-                        progress(done, total)
+                        progress(done, total, updated_this)
                     except Exception:
                         pass
         self.log(f'  批量余量查询: {updated}/{len(courses)} 个成功（{total} 个课程号）')

@@ -21,12 +21,12 @@ A small tool to help you grab courses. At the moment registration opens, it fire
 - 📋 **一键勾选 / One-click selection**: 课程列表单列「选」勾选，勾哪个抢哪个，可任意多选，绿色标记已选 / Single "Select" column, tick whatever you want to grab, multi-select supported, green highlight for selected rows
 - 📦 **自动拉取课程 / Auto-fetch courses**: 一键从教务系统实时拉取当前选课任务的全部课程，不用手动填班级，不依赖内置数据 / One-click fetch of all courses for the current selection task from the academic system — no class name, no built-in data
 - 🔍 **课程搜索 / Course search**: 课程太多？输入关键词快速过滤 / Too many courses? Filter quickly by keyword
-- 📊 **实时余量 / Live capacity**: 拉取课程时 5 线程并发查询全部课程真实已选人数（页面静态快照不可信）；勾选课程每秒自动刷新，抢课中同步刷新 / 5-thread concurrent real taken-count query for all courses on fetch; selected courses auto-refresh every second, also refreshed during rush
+- 📊 **实时余量 / Live capacity**: 课程列表**先显示**，余量后台 5 线程并发查询并**流式填充**（拉一个更新一个，不阻塞使用）；勾选课程每秒自动刷新 / Course list shows instantly, remaining counts stream in from a 5-thread background query (updated one by one, non-blocking); selected courses auto-refresh every second
 - ⚡ **秒抢 / Rush grab**: 轮询提交所有勾选课程，每 3 秒输出实际速率（次/秒），30 秒未中自动结束 / Round-robin submission for all selected courses, actual rate (req/s) logged every 3s, auto-stops after 30s
 - 🔧 **-555自动减速 / -555 auto-throttle**: 触发操作过快时延迟自动翻倍，连续10轮无-555自动恢复 / Auto-doubles delay on rate limit, recovers after 10 clean rounds
 - 🔑 **Cookie验证 / Cookie validation**: 一键验证Cookie是否有效，抢课中途过期弹窗提醒 / One-click Cookie validity check, popup alert if it expires mid-rush
 - 🕐 **时间校准 / Time calibration**: 自动从服务器校准时间，电脑时间不准也不怕 / Auto-calibrates from server time, no worries if your clock is off
-- ⏰ **智能时间 / Smart time**: 拉取课程时自动解析公告开放时间填入；输入框支持粘贴 `2026-12-05 07:00:00`、`2026-12-05 07:00` 或 `07:00`（今天），另有「1分钟后」「5分钟后」快捷按钮 / Auto-fills open time from the announcement on fetch; paste-friendly input accepts `2026-12-05 07:00:00`, `2026-12-05 07:00` or `07:00` (today), plus "1 min" / "5 min" quick buttons
+- ⏰ **智能时间 / Smart time**: 日期默认今天；时/分/秒用**循环滚轮**（上下箭头或鼠标滚轮，59→0→1 循环）；拉取课程时自动解析公告时间填入；保留「1分钟后」「5分钟后」「清空」/ Date defaults to today; hour/minute/second use **circular pickers** (arrows or mouse wheel, 59→0→1 wraps); auto-fills open time from the announcement on fetch; keeps "1 min" / "5 min" / "Clear" buttons
 - 📝 **日志颜色区分 / Color-coded logs**: 成功绿色、失败红色、警告橙色、信息蓝色 / Green=success, red=failure, orange=warning, blue=info
 - 🖥️ **自适应窗口 / Adaptive window**: 窗口按屏幕比例自动调整，支持自由缩放 / Auto-sized by screen ratio, freely resizable
 - 🖱️ **傻瓜式 UI / Idiot-proof UI**: 双击 exe 就能用，不装 Python，不装任何依赖 / Double-click the exe, no Python or dependencies needed
@@ -71,7 +71,14 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 📝 更新记录 | Changelog
 
-### v2.5（当前 / Current）
+### v2.6（当前 / Current）
+
+- 时间设置再升级：**年月日默认今天**；**时/分/秒改为循环滑动组件**（上下箭头或鼠标滚轮，59→0→1 循环）；拉取课程时仍自动解析公告时间填入；保留「1分钟后」「5分钟后」「清空」/ Time setting upgraded: **date defaults to today**; **hour/minute/second are now circular pickers** (arrows or mouse wheel, wraps 59→0→1); announcement time still auto-fills on fetch; "1 min" / "5 min" / "Clear" buttons kept
+- 拉取课程时**不再等待余量查询**：课程列表立即显示（余量显示「-」），不影响正常使用 / Course list no longer waits for capacity queries: it shows immediately with "-" for remaining counts
+- 余量改为**后台流式填充**：5 线程并发查询，**拉一个更新一个**（每查到一个课程号立即刷新对应行），数据更快呈现 / Capacity streams in from a 5-thread background query, **updating one course at a time** as results arrive
+- 只实时刷新**已勾选**课程的余量（每秒一次）/ Only **selected** courses auto-refresh their capacity (every second)
+
+### v2.5
 
 - 余量并发全量查询：拉取课程时 5 线程并发查询全部课程实时余量（约 5-15 秒，带进度显示）/ Concurrent full capacity query: 5 threads fetch live remaining counts for all courses on fetch (~5-15s with progress)
 - 勾选课程每秒自动刷新余量（只查勾选课程，请求量可控；抢课进行时暂停）/ Selected courses auto-refresh every second (only selected courses, paused during rush)
