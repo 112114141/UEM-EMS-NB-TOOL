@@ -28,7 +28,7 @@ A small tool to help you grab courses. At the moment registration opens, it fire
 - 🕐 **时间校准 / Time calibration**: 自动从服务器校准时间，电脑时间不准也不怕 / Auto-calibrates from server time, no worries if your clock is off
 - ⏰ **智能时间 / Smart time**: 日期默认今天；时/分/秒用**循环滚轮**（上下箭头或鼠标滚轮，59→0→1 循环）；拉取课程时自动解析公告时间填入；保留「1分钟后」「5分钟后」「清空」/ Date defaults to today; hour/minute/second use **circular pickers** (arrows or mouse wheel, 59→0→1 wraps); auto-fills open time from the announcement on fetch; keeps "1 min" / "5 min" / "Clear" buttons
 - 📝 **日志颜色区分 / Color-coded logs**: 成功绿色、失败红色、警告橙色、信息蓝色 / Green=success, red=failure, orange=warning, blue=info
-- 🖥️ **默认全屏 / Fullscreen by default**: 启动即最大化显示，支持自由缩放 / Starts maximized, freely resizable
+- 🖥️ **默认全屏 / Fullscreen by default**: 启动即铺满屏幕并最大化（双保险）；支持 F11 切换真全屏 / Fills the screen and maximizes on startup (double safeguard); F11 toggles true fullscreen
 - 🖱️ **傻瓜式 UI / Idiot-proof UI**: 双击 exe 就能用，不装 Python，不装任何依赖 / Double-click the exe, no Python or dependencies needed
 
 ## 📖 使用说明 | Usage
@@ -71,7 +71,11 @@ Go to the [Releases](https://github.com/112114141/UEM-EMS-NB-TOOL/releases) page
 
 ## 📝 更新记录 | Changelog
 
-### v2.8（当前 / Current）
+### v2.9（当前 / Current）
+
+- **全屏修复**：启动时立即铺满屏幕 + 窗口映射后延迟最大化（双保险，解决部分环境下 `state('zoomed')` 失效问题）；新增 **F11 切换真全屏** / **Fullscreen fix**: fills the screen immediately plus deferred maximize after window mapping (double safeguard for environments where `state('zoomed')` fails); **F11 toggles true fullscreen**
+
+### v2.8
 
 - **验证Cookie后显示学生姓名**：验证成功后右上角显示「你好，XXX同学」（通过 IndexMenuHandler 的 Data.userName 获取）；验证失败自动清空 / **Shows student name after Cookie verification**: displays "Hello, XXX" in the top-right corner after successful verification (from IndexMenuHandler Data.userName); clears on failure
 

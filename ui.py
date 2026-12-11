@@ -91,20 +91,29 @@ class GrabUI:
         self._center_window()
 
     def _center_window(self):
-        """默认最大化（全屏）；失败时按屏幕比例居中"""
+        """默认全屏：立即铺满屏幕 + 窗口映射后延迟最大化（双保险）"""
         self.root.update_idletasks()
-        try:
-            self.root.state('zoomed')
-            return
-        except Exception:
-            pass
         screen_w = self.root.winfo_screenwidth()
         screen_h = self.root.winfo_screenheight()
-        w = min(920, max(760, int(screen_w * 0.72)))
-        h = min(880, max(620, int(screen_h * 0.88)))
-        x = max(0, (screen_w - w) // 2)
-        y = max(0, (screen_h - h) // 2)
-        self.root.geometry(f'{w}x{h}+{x}+{y}')
+        self.root.geometry(f'{screen_w}x{screen_h}+0+0')
+        self.root.after(100, self._apply_maximized)
+        self.root.bind('<F11>', lambda e: self._toggle_fullscreen())
+
+    def _apply_maximized(self):
+        try:
+            self.root.state('zoomed')
+        except Exception:
+            try:
+                self.root.attributes('-zoomed', True)
+            except Exception:
+                pass
+
+    def _toggle_fullscreen(self):
+        try:
+            current = bool(self.root.attributes('-fullscreen'))
+            self.root.attributes('-fullscreen', not current)
+        except Exception:
+            pass
 
     def _build_ui(self):
         title_frame = tk.Frame(self.root)
